@@ -1,0 +1,238 @@
+import { prisma } from '@/lib/prisma'
+import { AppError } from '@/lib/errors'
+import type {
+  CreateSuiviMaraudeInput,
+  UpdateSuiviMaraudeInput,
+  UpdateSituationInitialeInput,
+  UpdateSituationFinaleInput,
+  UpdateSuiviPersonneInput,
+} from '@/lib/schemas/suivi-maraude.schema'
+
+const suiviInclude = {
+  personnes: { include: { person: true } },
+  situation_initiale: true,
+  situation_finale: true,
+  maraude: true,
+}
+
+export async function createSuivi(data: CreateSuiviMaraudeInput) {
+  const personIds = data.personnes.map((p) => p.person_id)
+
+  const conflits = await prisma.suiviMaraudePersonne.findMany({
+    where: {
+      person_id: { in: personIds },
+      suivi: { date_sortie: null },
+    },
+    include: { person: { select: { id: true, first_name: true, last_name: true } } },
+  })
+
+  if (conflits.length > 0) {
+    const noms = conflits
+      .map((c) => c.person.first_name ?? c.person.id)
+      .join(', ')
+    throw new AppError(409, `Ces personnes ont déjà un suivi actif : ${noms}`)
+  }
+
+  return prisma.suiviMaraude.create({
+    data: {
+      ...(data.maraude_id ? { maraude: { connect: { id: data.maraude_id } } } : {}),
+      date_debut: new Date(data.date_debut),
+      notes: data.notes,
+      personnes: {
+        create: data.personnes.map((p) => ({
+          person_id: p.person_id,
+          sexe: p.sexe,
+          tranche_age: p.tranche_age,
+          origine: p.origine,
+          ressources: p.ressources ?? [],
+        })),
+      },
+    },
+    include: suiviInclude,
+  })
+}
+
+export async function getSuivi(id: string) {
+  const suivi = await prisma.suiviMaraude.findUnique({
+    where: { id },
+    include: suiviInclude,
+  })
+  if (!suivi) throw new AppError(404, 'Suivi maraude non trouvé')
+  return suivi
+}
+
+export async function listSuivis(filters?: {
+  person_id?: string
+  actif?: boolean
+  maraude_id?: string
+}) {
+  return prisma.suiviMaraude.findMany({
+    where: {
+      ...(filters?.maraude_id && { maraude_id: filters.maraude_id }),
+      ...(filters?.actif === true && { date_sortie: null }),
+      ...(filters?.actif === false && { date_sortie: { not: null } }),
+      ...(filters?.person_id && {
+        personnes: { some: { person_id: filters.person_id } },
+      }),
+    },
+    include: {
+      personnes: { include: { person: true } },
+    },
+    orderBy: { date_debut: 'desc' },
+  })
+}
+
+export async function closeSuivi(id: string, data: UpdateSuiviMaraudeInput) {
+  await getSuivi(id)
+  return prisma.suiviMaraude.update({
+    where: { id },
+    data: {
+      ...(data.date_sortie !== undefined && {
+        date_sortie: data.date_sortie ? new Date(data.date_sortie) : null,
+      }),
+      ...(data.notes !== undefined && { notes: data.notes }),
+    },
+    include: suiviInclude,
+  })
+}
+
+export async function upsertSituationInitiale(
+  suiviId: string,
+  data: UpdateSituationInitialeInput,
+) {
+  await getSuivi(suiviId)
+  return prisma.suiviMaraudeSituationInitiale.upsert({
+    where: { suivi_id: suiviId },
+    create: {
+      suivi_id: suiviId,
+      mesures: data.mesures ?? [],
+      situation_familiale: data.situation_familiale ?? null,
+      mesures_enfants: data.mesures_enfants ?? [],
+      types_habitat: data.types_habitat ?? [],
+      zones_stationnement: data.zones_stationnement ?? [],
+      notes: data.notes ?? null,
+    },
+    update: {
+      ...(data.mesures !== undefined && { mesures: data.mesures }),
+      ...(data.situation_familiale !== undefined && {
+        situation_familiale: data.situation_familiale,
+      }),
+      ...(data.mesures_enfants !== undefined && { mesures_enfants: data.mesures_enfants }),
+      ...(data.types_habitat !== undefined && { types_habitat: data.types_habitat }),
+      ...(data.zones_stationnement !== undefined && {
+        zones_stationnement: data.zones_stationnement,
+      }),
+      ...(data.notes !== undefined && { notes: data.notes }),
+    },
+  })
+}
+
+export async function upsertSituationFinale(
+  suiviId: string,
+  data: UpdateSituationFinaleInput,
+) {
+  await getSuivi(suiviId)
+  return prisma.suiviMaraudeSituationFinale.upsert({
+    where: { suivi_id: suiviId },
+    create: {
+      suivi_id: suiviId,
+      ressources: data.ressources ?? [],
+      sante_acces_droits: data.sante_acces_droits ?? [],
+      sante_acces_soins: data.sante_acces_soins ?? [],
+      sante_prevention: data.sante_prevention ?? [],
+      mesure_enfance_placement: data.mesure_enfance_placement ?? false,
+      mesure_enfance_educative: data.mesure_enfance_educative ?? false,
+      logement_asll_projet: data.logement_asll_projet ?? [],
+      logement_asll_acces: data.logement_asll_acces ?? [],
+      logement_asll_maintien: data.logement_asll_maintien ?? [],
+      mediation_tiers: data.mediation_tiers ?? [],
+      mediation_finalite: data.mediation_finalite ?? [],
+      budget_mesures: data.budget_mesures ?? [],
+      insertion_orientation: data.insertion_orientation ?? [],
+      insertion_aides: data.insertion_aides ?? [],
+      situation_finale_logement: data.situation_finale_logement ?? null,
+      notes: data.notes ?? null,
+    },
+    update: {
+      ...(data.ressources !== undefined && { ressources: data.ressources }),
+      ...(data.sante_acces_droits !== undefined && {
+        sante_acces_droits: data.sante_acces_droits,
+      }),
+      ...(data.sante_acces_soins !== undefined && {
+        sante_acces_soins: data.sante_acces_soins,
+      }),
+      ...(data.sante_prevention !== undefined && { sante_prevention: data.sante_prevention }),
+      ...(data.mesure_enfance_placement !== undefined && {
+        mesure_enfance_placement: data.mesure_enfance_placement,
+      }),
+      ...(data.mesure_enfance_educative !== undefined && {
+        mesure_enfance_educative: data.mesure_enfance_educative,
+      }),
+      ...(data.logement_asll_projet !== undefined && {
+        logement_asll_projet: data.logement_asll_projet,
+      }),
+      ...(data.logement_asll_acces !== undefined && {
+        logement_asll_acces: data.logement_asll_acces,
+      }),
+      ...(data.logement_asll_maintien !== undefined && {
+        logement_asll_maintien: data.logement_asll_maintien,
+      }),
+      ...(data.mediation_tiers !== undefined && { mediation_tiers: data.mediation_tiers }),
+      ...(data.mediation_finalite !== undefined && {
+        mediation_finalite: data.mediation_finalite,
+      }),
+      ...(data.budget_mesures !== undefined && { budget_mesures: data.budget_mesures }),
+      ...(data.insertion_orientation !== undefined && {
+        insertion_orientation: data.insertion_orientation,
+      }),
+      ...(data.insertion_aides !== undefined && { insertion_aides: data.insertion_aides }),
+      ...(data.situation_finale_logement !== undefined && {
+        situation_finale_logement: data.situation_finale_logement,
+      }),
+      ...(data.notes !== undefined && { notes: data.notes }),
+    },
+  })
+}
+
+export async function updatePersonne(
+  suiviId: string,
+  personId: string,
+  data: UpdateSuiviPersonneInput,
+) {
+  const suivi = await prisma.suiviMaraude.findUnique({
+    where: { id: suiviId },
+    include: { personnes: { where: { person_id: personId } } },
+  })
+  if (!suivi) throw new AppError(404, 'Suivi maraude non trouvé')
+  if (suivi.personnes.length === 0) throw new AppError(404, 'Personne non trouvée dans ce suivi')
+
+  return prisma.suiviMaraudePersonne.update({
+    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
+    data: {
+      ...(data.sexe !== undefined && { sexe: data.sexe }),
+      ...(data.tranche_age !== undefined && { tranche_age: data.tranche_age }),
+      ...(data.origine !== undefined && { origine: data.origine }),
+      ...(data.ressources !== undefined && { ressources: data.ressources }),
+    },
+    include: { person: true },
+  })
+}
+
+export async function removePersonne(suiviId: string, personId: string) {
+  const suivi = await prisma.suiviMaraude.findUnique({
+    where: { id: suiviId },
+    include: { personnes: true },
+  })
+  if (!suivi) throw new AppError(404, 'Suivi maraude non trouvé')
+
+  const existe = suivi.personnes.some((p) => p.person_id === personId)
+  if (!existe) throw new AppError(404, 'Personne non trouvée dans ce suivi')
+
+  if (suivi.personnes.length === 1) {
+    throw new AppError(400, 'Impossible de supprimer la dernière personne du suivi')
+  }
+
+  await prisma.suiviMaraudePersonne.delete({
+    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
+  })
+}

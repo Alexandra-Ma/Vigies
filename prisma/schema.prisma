@@ -261,12 +261,14 @@ model Person {
 
 model SuiviMaraude {
   id          String    @id @default(uuid())
+  maraude_id  String?
   date_debut  DateTime
   date_sortie DateTime?
   notes       String?
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
 
+  maraude            Maraude?                      @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
   personnes          SuiviMaraudePersonne[]
   situation_initiale SuiviMaraudeSituationInitiale?
   situation_finale   SuiviMaraudeSituationFinale?
@@ -278,6 +280,7 @@ model SuiviMaraudePersonne {
   sexe        Sexe?
   tranche_age TrancheAge?
   origine     Origine?
+  ressources  RessourceType[]
   created_at  DateTime    @default(now())
 
   suivi  SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
@@ -294,7 +297,6 @@ model SuiviMaraudeSituationInitiale {
   mesures_enfants     MesureEnfant[]
   types_habitat       HabitatInitial[]
   zones_stationnement ZoneStationnement[]
-  ressources          RessourceType[]
   notes               String?
 
   suivi SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
@@ -336,6 +338,7 @@ model Maraude {
   updated_at    DateTime  @updatedAt
 
   presences MaraudePresence[]
+  suivis    SuiviMaraude[]
 }
 
 model CenterVisit {

@@ -1,11 +1,12 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud } from 'lucide-react'
+import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud, FolderHeart } from 'lucide-react'
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
   { href: '/maraudes', label: 'Maraudes', icon: MapPin },
+  { href: '/suivis', label: 'Suivis', icon: FolderHeart },
   { href: '/accueil', label: 'Centre actif', icon: Building2 },
   { href: '/personnes', label: 'Personnes', icon: Users },
   { href: '/statistiques', label: 'Statistiques', icon: BarChart3 },
