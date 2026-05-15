@@ -1,0 +1,275 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+}
+
+enum AgeRange {
+  UNDER_18
+  AGE_18_25
+  AGE_26_40
+  AGE_41_60
+  OVER_60
+  UNKNOWN
+}
+
+enum NationalityCategory {
+  FRENCH
+  EU
+  NON_EU
+  UNKNOWN
+}
+
+enum FamilySituation {
+  SINGLE
+  COUPLE
+  WITH_CHILDREN
+  OTHER
+  UNKNOWN
+}
+
+enum HousingType {
+  HOMELESS
+  SQUAT
+  SHELTER
+  TEMPORARY
+  STABLE
+  UNKNOWN
+}
+
+enum ResourcesType {
+  NONE
+  RSA
+  AAH
+  WORK
+  OTHER
+  UNKNOWN
+}
+
+enum HealthStatus {
+  GOOD
+  FRAGILE
+  CHRONIC_ILLNESS
+  MENTAL_HEALTH
+  UNKNOWN
+}
+
+enum HabitatType {
+  RUE
+  SQUAT
+  HEBERGEMENT_URGENCE
+  HEBERGEMENT_ASSOCIATION
+  HEBERGEMENT_TIERS
+  HOTEL_SOCIAL
+  LOGEMENT_INSALUBRE
+  LOGEMENT_AUTONOME_FRAGILE
+  UNKNOWN
+}
+
+enum HousingResult {
+  EN_COURS
+  HEBERGEMENT_STABLE
+  LOGEMENT_ADAPTE
+  LOGEMENT_AUTONOME
+  RETOUR_FAMILLE
+  RUPTURE_SUIVI
+  DECEDE
+  TRANSFERT
+  INCONNU
+}
+
+enum ThematicStatus {
+  TODO
+  EN_COURS
+  FAIT
+  BLOQUE
+}
+
+enum ActionType {
+  AIDE_CV
+  MEDIATION_BAILLEUR
+  APPEL_115
+  ORIENTATION_SIAO
+  DEMANDE_DALO
+  AIDE_ADMINISTRATIVE
+  MEDIATION_MEDICALE
+  MISE_EN_RELATION
+  SUIVI_TELEPHONIQUE
+  VISITE
+  AUTRE
+}
+
+model Person {
+  id                   String              @id @default(uuid())
+  first_name           String?
+  last_name            String?
+  alias                String?
+  description          String?
+  gender               Gender              @default(UNKNOWN)
+  age_range            AgeRange            @default(UNKNOWN)
+  nationality_category NationalityCategory @default(UNKNOWN)
+  created_at           DateTime            @default(now())
+  updated_at           DateTime            @updatedAt
+
+  social_profile   SocialProfile?
+  presences        MaraudePresence[]
+  center_visits    CenterVisit[]
+  social_follow_up SocialFollowUp?
+  social_actions   SocialAction[]
+}
+
+model SocialProfile {
+  id               String          @id @default(uuid())
+  person_id        String          @unique
+  family_situation FamilySituation @default(UNKNOWN)
+  housing_type     HousingType     @default(UNKNOWN)
+  resources_type   ResourcesType   @default(UNKNOWN)
+  health_status    HealthStatus    @default(UNKNOWN)
+  created_at       DateTime        @default(now())
+  updated_at       DateTime        @updatedAt
+
+  person Person @relation(fields: [person_id], references: [id], onDelete: Cascade)
+}
+
+model Maraude {
+  id            String    @id @default(uuid())
+  date          DateTime  @db.Date
+  start_time    DateTime?
+  end_time      DateTime?
+  team_members  String[]
+  vehicle_id    String?
+  planned_route String?
+  general_notes String?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  presences MaraudePresence[]
+}
+
+model CenterVisit {
+  id              Int      @id @default(autoincrement())
+  person_id       String
+  visit_date      DateTime @default(now())
+  request_object  String
+  action_taken    String?
+  items_delivered String[]
+  staff_member    String
+  notes           String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  person         Person         @relation(fields: [person_id], references: [id])
+  social_actions SocialAction[]
+}
+
+model MaraudePresence {
+  id                String   @id @default(uuid())
+  maraude_id        String
+  person_id         String
+  location_specific String?
+  needs_identified  String[]
+  services_provided String[]
+  referrals         String?
+  observations      String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  maraude        Maraude       @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
+  person         Person        @relation(fields: [person_id], references: [id])
+  social_actions SocialAction[]
+
+  @@unique([maraude_id, person_id])
+}
+
+model SocialFollowUp {
+  id                      String        @id @default(uuid())
+  person_id               String        @unique
+  initial_habitat_type    HabitatType   @default(UNKNOWN)
+  final_housing_situation HousingResult @default(EN_COURS)
+  opened_at               DateTime      @default(now())
+  closed_at               DateTime?
+  general_notes           String?
+  created_at              DateTime      @default(now())
+  updated_at              DateTime      @updatedAt
+
+  person   Person                  @relation(fields: [person_id], references: [id], onDelete: Cascade)
+  sante    SocialFollowUpSante?
+  logement SocialFollowUpLogement?
+  budget   SocialFollowUpBudget?
+  enfance  SocialFollowUpEnfance?
+}
+
+model SocialFollowUpSante {
+  id           String         @id @default(uuid())
+  follow_up_id String         @unique
+  cpam_status  ThematicStatus @default(TODO)
+  ame_status   ThematicStatus @default(TODO)
+  mdph_status  ThematicStatus @default(TODO)
+  addiction    ThematicStatus @default(TODO)
+  vaccination  ThematicStatus @default(TODO)
+  notes        String?
+
+  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
+}
+
+model SocialFollowUpLogement {
+  id                    String         @id @default(uuid())
+  follow_up_id          String         @unique
+  siao_status           ThematicStatus @default(TODO)
+  dalo_status           ThematicStatus @default(TODO)
+  asll_status           ThematicStatus @default(TODO)
+  habitat_adapte_status ThematicStatus @default(TODO)
+  notes                 String?
+
+  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
+}
+
+model SocialFollowUpBudget {
+  id                 String         @id @default(uuid())
+  follow_up_id       String         @unique
+  banque_status      ThematicStatus @default(TODO)
+  bdf_status         ThematicStatus @default(TODO)
+  caf_status         ThematicStatus @default(TODO)
+  pole_emploi_status ThematicStatus @default(TODO)
+  rsa_status         ThematicStatus @default(TODO)
+  notes              String?
+
+  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
+}
+
+model SocialFollowUpEnfance {
+  id                      String         @id @default(uuid())
+  follow_up_id            String         @unique
+  placement_status        ThematicStatus @default(TODO)
+  mesure_educative_status ThematicStatus @default(TODO)
+  notes                   String?
+
+  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
+}
+
+model SocialAction {
+  id                  String     @id @default(uuid())
+  person_id           String
+  action_date         DateTime   @default(now())
+  action_type         ActionType
+  description         String
+  outcome             String?
+  next_step           String?
+  maraude_presence_id String?
+  center_visit_id     Int?
+  created_at          DateTime   @default(now())
+  updated_at          DateTime   @updatedAt
+
+  person           Person           @relation(fields: [person_id], references: [id])
+  maraude_presence MaraudePresence? @relation(fields: [maraude_presence_id], references: [id], onDelete: SetNull)
+  center_visit     CenterVisit?     @relation(fields: [center_visit_id], references: [id], onDelete: SetNull)
+}

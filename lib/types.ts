@@ -1,3 +1,5 @@
+// ─── Types UI (présentation, données mock) ─────────────────────────────────
+
 export type Sexe = 'H' | 'F' | 'Autre' | '?'
 export type TrancheAge = '0-6' | '7-15' | '16-24' | '25-39' | '40-59' | '60+'
 export type TypeInteraction = 'maraude' | 'centre'
@@ -53,7 +55,7 @@ export interface Venue {
   isFresh?: boolean
 }
 
-export interface Maraude {
+export interface MaraudeUI {
   id: string
   date: string
   zone: string
@@ -77,3 +79,41 @@ export interface StatsJour {
   premiers: number
   top: [string, number][]
 }
+
+// ─── Types DB (dérivés de Prisma) ──────────────────────────────────────────
+// Importer depuis @prisma/client pour les enums et modèles complets.
+
+export type {
+  Person,
+  SocialProfile,
+  Maraude,
+  CenterVisit,
+  MaraudePresence,
+  SocialFollowUp,
+  SocialFollowUpSante,
+  SocialFollowUpLogement,
+  SocialFollowUpBudget,
+  SocialFollowUpEnfance,
+  SocialAction,
+  Gender,
+  AgeRange,
+  NationalityCategory,
+  FamilySituation,
+  HousingType,
+  ResourcesType,
+  HealthStatus,
+  HabitatType,
+  HousingResult,
+  ThematicStatus,
+  ActionType,
+} from '@prisma/client'
+
+import type { Person, SocialProfile, Maraude, CenterVisit, MaraudePresence } from '@prisma/client'
+
+export type PersonWithProfile = Person & { social_profile: SocialProfile | null }
+
+export type MaraudeWithPresences = Maraude & {
+  presences: (MaraudePresence & { person: PersonWithProfile })[]
+}
+
+export type CenterVisitWithPerson = CenterVisit & { person: Person }
