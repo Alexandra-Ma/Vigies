@@ -6,93 +6,225 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Gender {
-  MALE
-  FEMALE
-  OTHER
-  UNKNOWN
+// ──────────────────────────────────────────────────────────
+// Enums – Suivi Maraude : situation initiale
+// ──────────────────────────────────────────────────────────
+
+enum Sexe {
+  H
+  F
 }
 
-enum AgeRange {
-  UNDER_18
-  AGE_18_25
-  AGE_26_40
-  AGE_41_60
-  OVER_60
-  UNKNOWN
+enum TrancheAge {
+  AGE_0_6
+  AGE_7_15
+  AGE_16_24
+  AGE_25_36
+  AGE_37_45
+  AGE_46_59
+  AGE_60_PLUS
 }
 
-enum NationalityCategory {
-  FRENCH
-  EU
-  NON_EU
-  UNKNOWN
+enum Origine {
+  NATIONALITE_FRANCAISE
+  UE
+  HORS_UE
+  ORIGINE_DEPARTEMENT
+  AUTRE_DEPARTEMENT
 }
 
-enum FamilySituation {
-  SINGLE
-  COUPLE
-  WITH_CHILDREN
-  OTHER
-  UNKNOWN
+enum MesureType {
+  JEUNES_MARAUDE_MIXTE
+  FAMILLE_MARAUDE_MIXTE
+  EMR
 }
 
-enum HousingType {
-  HOMELESS
-  SQUAT
-  SHELTER
-  TEMPORARY
-  STABLE
-  UNKNOWN
+enum SituationFamiliale {
+  PERSONNE_SEULE
+  FAMILLE_MONOPARENTALE
+  COUPLE_SANS_ENFANT
+  COUPLE_AVEC_ENFANT
 }
 
-enum ResourcesType {
-  NONE
-  RSA
-  AAH
-  WORK
-  OTHER
-  UNKNOWN
+enum MesureEnfant {
+  PLACEMENT_EN_COURS
+  EDUCATIVE_EN_COURS
+  PLACEMENT_A_PREVOIR
+  EDUCATIVE_A_PREVOIR
 }
 
-enum HealthStatus {
-  GOOD
-  FRAGILE
-  CHRONIC_ILLNESS
-  MENTAL_HEALTH
-  UNKNOWN
-}
-
-enum HabitatType {
-  RUE
-  SQUAT
-  HEBERGEMENT_URGENCE
-  HEBERGEMENT_ASSOCIATION
+enum HabitatInitial {
+  LOGEMENT_PUBLIC
+  LOGEMENT_ADOMA
+  LOGEMENT_PRIVE
   HEBERGEMENT_TIERS
-  HOTEL_SOCIAL
-  LOGEMENT_INSALUBRE
-  LOGEMENT_AUTONOME_FRAGILE
-  UNKNOWN
+  URGENCE
+  CHRS
+  CARAVANE
+  SQUAT
+  TENTE
+  BIDONVILLE
+  RUE
 }
 
-enum HousingResult {
-  EN_COURS
-  HEBERGEMENT_STABLE
-  LOGEMENT_ADAPTE
-  LOGEMENT_AUTONOME
-  RETOUR_FAMILLE
-  RUPTURE_SUIVI
-  DECEDE
-  TRANSFERT
-  INCONNU
+enum ZoneStationnement {
+  PERPIGNAN
+  PIA
+  RIVESALTES
+  BOMPAS
+  CABESTANY
+  ARGELES_SUR_MER
+  CANET
+  SAINTE_MARIE
+  CORNEILLA_DEL_VERCOL
+  ELNE
+  ILLE_SUR_TET
+  LE_SOLER
+  SALSES_LE_CHATEAU
+  SAINT_LAURENT_SALANQUE
+  HORS_DEPARTEMENT
 }
 
-enum ThematicStatus {
-  TODO
-  EN_COURS
-  FAIT
-  BLOQUE
+enum RessourceType {
+  SANS_RESSOURCES
+  RSA_SOCLE
+  RSA_ACTIVITE
+  RSA_MAJORE
+  AAH
+  POLE_EMPLOI
+  GARANTIE_JEUNE
+  FORMATION_TRAVAIL
+  RETRAITE
 }
+
+// ──────────────────────────────────────────────────────────
+// Enums – Suivi Maraude : situation finale
+// ──────────────────────────────────────────────────────────
+
+enum AccesDroits {
+  CPAM
+  RSI
+  MSA
+  CMUB
+  ACS
+  AME
+}
+
+enum AccesSoins {
+  VACCINATION
+  ADDICTION
+  SECOURS_EXCEPTIONNELS
+  BIEN_ETRE
+}
+
+enum PreventionSante {
+  CLAT
+  MDPH
+  SESSAD
+  PA_PH
+  PMI
+  HYGIENE_SALUBRITE_SECURITE
+  ARS
+  GESTION_PHARMACIE
+}
+
+enum AsllProjet {
+  MEDIATION
+  HABITAT_ADAPTE_PDALPD
+  BAILLEURS_PUBLICS
+  BAILLEURS_PRIVES
+  RESIDENCE_PREFECTORALE
+  DALO
+  DAHO
+  SIAO
+  PSA
+}
+
+enum AsllAcces {
+  MEDIATION
+  CLAFI
+  CHANTIER_ECOLE
+  AIDE_SOCIALE
+  PIE
+  ASSURANCE
+  ADL_BAIL
+  ERDF_EAU
+}
+
+enum AsllMaintien {
+  MEDIATION
+  APUREMENT_LOYER
+  APUREMENT_ENERGIES
+  APPROPRIATION_LOGEMENT
+  APPROPRIATION_QUARTIER
+}
+
+enum MediationTiers {
+  CA
+  CG
+  CPAM_RSI_RSA
+  MDPH
+  CAISSE_RETRAITE
+  POLE_EMPLOI
+  BANQUE
+  ASSURANCE
+  CENTRE_IMPOTS
+  AIDE_JURIDICTIONNELLE
+  NATURALISATION
+  PREFECTURE
+  AUTORITE_GESTIONNAIRE
+  COMMUNE
+}
+
+enum MediationFinalite {
+  REGULARISATION_DROITS
+  ACCES_DROITS
+  RAPPELS_DEVOIRS
+}
+
+enum MesureBudget {
+  NORMALISATION_BANCAIRE
+  EPARGNE
+  SUCCESSION
+  APPROPRIATION_DOCUMENTS_ADMINISTRATIFS
+  AIDE_CREDIT
+  RECOURS_OMP_PV
+  RESORPTION_DETTES
+  AIDES_FINANCIERES
+}
+
+enum InsertionOrientation {
+  CG_CER
+  MLJ
+  POLE_EMPLOI
+  CHAMBRE_COMMERCE_AGRI
+  MDE
+}
+
+enum InsertionAide {
+  AIDE_CV_LETTRE_MOTIVATION
+  AIDES_DECLARATIONS
+}
+
+enum LogementFinal {
+  LOGEMENT_PRIVE
+  LOGEMENT_PUBLIC
+  IML
+  MAISON_RETRAITE
+  ACT
+  HEBERGEMENT_TIERS
+  MAISON_RELAIS
+  LHSS
+  RUE
+  CHRS
+  CARAVANE
+  SQUAT
+  BIDONVILLE
+}
+
+// ──────────────────────────────────────────────────────────
+// Enums – Actions sociales (conservés)
+// ──────────────────────────────────────────────────────────
 
 enum ActionType {
   AIDE_CV
@@ -108,36 +240,87 @@ enum ActionType {
   AUTRE
 }
 
-model Person {
-  id                   String              @id @default(uuid())
-  first_name           String?
-  last_name            String?
-  alias                String?
-  description          String?
-  gender               Gender              @default(UNKNOWN)
-  age_range            AgeRange            @default(UNKNOWN)
-  nationality_category NationalityCategory @default(UNKNOWN)
-  created_at           DateTime            @default(now())
-  updated_at           DateTime            @updatedAt
+// ──────────────────────────────────────────────────────────
+// Modèles
+// ──────────────────────────────────────────────────────────
 
-  social_profile   SocialProfile?
-  presences        MaraudePresence[]
-  center_visits    CenterVisit[]
-  social_follow_up SocialFollowUp?
-  social_actions   SocialAction[]
+model Person {
+  id          String   @id @default(uuid())
+  first_name  String?
+  last_name   String?
+  alias       String?
+  description String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  suivis_maraude SuiviMaraudePersonne[]
+  presences      MaraudePresence[]
+  center_visits  CenterVisit[]
+  social_actions SocialAction[]
 }
 
-model SocialProfile {
-  id               String          @id @default(uuid())
-  person_id        String          @unique
-  family_situation FamilySituation @default(UNKNOWN)
-  housing_type     HousingType     @default(UNKNOWN)
-  resources_type   ResourcesType   @default(UNKNOWN)
-  health_status    HealthStatus    @default(UNKNOWN)
-  created_at       DateTime        @default(now())
-  updated_at       DateTime        @updatedAt
+model SuiviMaraude {
+  id          String    @id @default(uuid())
+  date_debut  DateTime
+  date_sortie DateTime?
+  notes       String?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
 
-  person Person @relation(fields: [person_id], references: [id], onDelete: Cascade)
+  personnes          SuiviMaraudePersonne[]
+  situation_initiale SuiviMaraudeSituationInitiale?
+  situation_finale   SuiviMaraudeSituationFinale?
+}
+
+model SuiviMaraudePersonne {
+  suivi_id    String
+  person_id   String
+  sexe        Sexe?
+  tranche_age TrancheAge?
+  origine     Origine?
+  created_at  DateTime    @default(now())
+
+  suivi  SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+  person Person       @relation(fields: [person_id], references: [id])
+
+  @@id([suivi_id, person_id])
+}
+
+model SuiviMaraudeSituationInitiale {
+  id                  String              @id @default(uuid())
+  suivi_id            String              @unique
+  mesures             MesureType[]
+  situation_familiale SituationFamiliale?
+  mesures_enfants     MesureEnfant[]
+  types_habitat       HabitatInitial[]
+  zones_stationnement ZoneStationnement[]
+  ressources          RessourceType[]
+  notes               String?
+
+  suivi SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+}
+
+model SuiviMaraudeSituationFinale {
+  id                        String               @id @default(uuid())
+  suivi_id                  String               @unique
+  ressources                RessourceType[]
+  sante_acces_droits        AccesDroits[]
+  sante_acces_soins         AccesSoins[]
+  sante_prevention          PreventionSante[]
+  mesure_enfance_placement  Boolean              @default(false)
+  mesure_enfance_educative  Boolean              @default(false)
+  logement_asll_projet      AsllProjet[]
+  logement_asll_acces       AsllAcces[]
+  logement_asll_maintien    AsllMaintien[]
+  mediation_tiers           MediationTiers[]
+  mediation_finalite        MediationFinalite[]
+  budget_mesures            MesureBudget[]
+  insertion_orientation     InsertionOrientation[]
+  insertion_aides           InsertionAide[]
+  situation_finale_logement LogementFinal?
+  notes                     String?
+
+  suivi SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
 }
 
 model Maraude {
@@ -183,77 +366,11 @@ model MaraudePresence {
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
-  maraude        Maraude       @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
-  person         Person        @relation(fields: [person_id], references: [id])
+  maraude        Maraude        @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
+  person         Person         @relation(fields: [person_id], references: [id])
   social_actions SocialAction[]
 
   @@unique([maraude_id, person_id])
-}
-
-model SocialFollowUp {
-  id                      String        @id @default(uuid())
-  person_id               String        @unique
-  initial_habitat_type    HabitatType   @default(UNKNOWN)
-  final_housing_situation HousingResult @default(EN_COURS)
-  opened_at               DateTime      @default(now())
-  closed_at               DateTime?
-  general_notes           String?
-  created_at              DateTime      @default(now())
-  updated_at              DateTime      @updatedAt
-
-  person   Person                  @relation(fields: [person_id], references: [id], onDelete: Cascade)
-  sante    SocialFollowUpSante?
-  logement SocialFollowUpLogement?
-  budget   SocialFollowUpBudget?
-  enfance  SocialFollowUpEnfance?
-}
-
-model SocialFollowUpSante {
-  id           String         @id @default(uuid())
-  follow_up_id String         @unique
-  cpam_status  ThematicStatus @default(TODO)
-  ame_status   ThematicStatus @default(TODO)
-  mdph_status  ThematicStatus @default(TODO)
-  addiction    ThematicStatus @default(TODO)
-  vaccination  ThematicStatus @default(TODO)
-  notes        String?
-
-  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
-}
-
-model SocialFollowUpLogement {
-  id                    String         @id @default(uuid())
-  follow_up_id          String         @unique
-  siao_status           ThematicStatus @default(TODO)
-  dalo_status           ThematicStatus @default(TODO)
-  asll_status           ThematicStatus @default(TODO)
-  habitat_adapte_status ThematicStatus @default(TODO)
-  notes                 String?
-
-  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
-}
-
-model SocialFollowUpBudget {
-  id                 String         @id @default(uuid())
-  follow_up_id       String         @unique
-  banque_status      ThematicStatus @default(TODO)
-  bdf_status         ThematicStatus @default(TODO)
-  caf_status         ThematicStatus @default(TODO)
-  pole_emploi_status ThematicStatus @default(TODO)
-  rsa_status         ThematicStatus @default(TODO)
-  notes              String?
-
-  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
-}
-
-model SocialFollowUpEnfance {
-  id                      String         @id @default(uuid())
-  follow_up_id            String         @unique
-  placement_status        ThematicStatus @default(TODO)
-  mesure_educative_status ThematicStatus @default(TODO)
-  notes                   String?
-
-  follow_up SocialFollowUp @relation(fields: [follow_up_id], references: [id], onDelete: Cascade)
 }
 
 model SocialAction {
