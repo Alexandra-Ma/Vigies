@@ -18,7 +18,7 @@ export async function getMaraudeById(id: string) {
     where: { id },
     include: {
       presences: {
-        include: { person: { include: { social_profile: true } } },
+        include: { person: true },
       },
     },
   })

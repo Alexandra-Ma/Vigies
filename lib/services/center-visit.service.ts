@@ -31,7 +31,7 @@ export async function createCenterVisit(data: CreateCenterVisitInput) {
 export async function getCenterVisitById(id: number) {
   const visit = await prisma.centerVisit.findUnique({
     where: { id },
-    include: { person: { include: { social_profile: true } } },
+    include: { person: true },
   })
   if (!visit) throw new AppError(404, 'Visite non trouvée')
   return visit

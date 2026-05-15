@@ -40,7 +40,7 @@ export async function createMaraudePresence(data: CreateMaraudePresenceInput) {
 export async function getPresenceById(id: string) {
   const presence = await prisma.maraudePresence.findUnique({
     where: { id },
-    include: { person: { include: { social_profile: true } }, maraude: true },
+    include: { person: true, maraude: true },
   })
   if (!presence) throw new AppError(404, 'Présence non trouvée')
   return presence
