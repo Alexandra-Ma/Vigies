@@ -22,12 +22,23 @@ export interface Prestation {
   icon: string
 }
 
+export interface PersonneRencontree {
+  tempId: string
+  alias: string
+  sexe: string
+  age: string
+  origine: string
+  isNew: boolean
+  existingId?: string
+}
+
 export interface Encounter {
   id: string
-  alias: string
-  age?: string
-  sexe?: string
-  isNew: boolean
+  personnes: PersonneRencontree[]
+  hasSuivi: boolean
+  mesureType?: string
+  situationFamiliale?: string
+  noteSuivi?: string
   presta: string[]
   notes?: string
   time: string

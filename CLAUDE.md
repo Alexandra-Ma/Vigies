@@ -8,19 +8,12 @@ Application de gestion des maraudes sociales. Full-stack Next.js 16 (App Router)
 
 ```
 vigie/
+├── prisma.config.ts            # Config Prisma 7 (schéma, migrations, datasource)
 ├── app/
-│   ├── api/                    # Route Handlers Next.js (remplace l'API Express)
+│   ├── api/                    # Route Handlers Next.js
 │   │   ├── persons/            # GET / POST — liste et création
 │   │   │   ├── search/         # GET ?q=… — recherche
-│   │   │   ├── [id]/           # GET / PATCH / DELETE
-│   │   │   └── [personId]/
-│   │   │       ├── social-profile/       # GET / PUT / DELETE
-│   │   │       └── social-follow-up/    # GET / POST / PATCH
-│   │   │           ├── close/           # POST — clôturer un suivi
-│   │   │           ├── sante/           # PUT
-│   │   │           ├── logement/        # PUT
-│   │   │           ├── budget/          # PUT
-│   │   │           └── enfance/         # PUT
+│   │   │   └── [id]/           # GET / PATCH / DELETE
 │   │   ├── maraudes/           # GET / POST + [id] GET/PATCH/DELETE
 │   │   ├── presences/          # POST + [id] GET/PATCH/DELETE
 │   │   │   └── stats/by-month/ # GET ?year=YYYY
@@ -29,36 +22,34 @@ vigie/
 │   │   └── stats/              # GET ?year=YYYY
 │   └── (pages UI)
 ├── lib/
-│   ├── prisma.ts               # Singleton PrismaClient (dev hot-reload safe)
+│   ├── prisma.ts               # Singleton PrismaClient + PrismaPg driver adapter
 │   ├── errors.ts               # Classe AppError(statusCode, message)
 │   ├── api-utils.ts            # handleError() — ZodError/AppError → NextResponse
+│   ├── utils.ts                # cn() — utilitaire Tailwind (clsx + twMerge)
 │   ├── schemas/                # Schémas Zod de validation (source de vérité)
 │   │   ├── person.schema.ts
 │   │   ├── maraude.schema.ts
 │   │   ├── maraude-presence.schema.ts
 │   │   ├── center-visit.schema.ts
-│   │   ├── social-action.schema.ts
-│   │   ├── social-follow-up.schema.ts
-│   │   └── social-profile.schema.ts
+│   │   └── social-action.schema.ts
 │   ├── services/               # Logique métier (accès Prisma)
 │   │   ├── person.service.ts
 │   │   ├── maraude.service.ts
 │   │   ├── maraude-presence.service.ts
 │   │   ├── center-visit.service.ts
 │   │   ├── social-action.service.ts
-│   │   ├── social-follow-up.service.ts
-│   │   ├── social-profile.service.ts
 │   │   └── stats.service.ts
 │   ├── types.ts                # Types UI (mock) + re-export types Prisma
 │   └── data.ts                 # Données mock (à remplacer progressivement)
 └── prisma/
-    └── schema.prisma           # Schéma unique — source de vérité BDD
+    ├── schema.prisma           # Schéma unique — source de vérité BDD
+    └── migrations/             # Migrations appliquées
 ```
 
 ## Stack
 
 - **Next.js 16** App Router, React 19
-- **Prisma 5** ORM → PostgreSQL
+- **Prisma 7** ORM → PostgreSQL (driver-based client via `PrismaPg`)
 - **Zod 3** validation des entrées API
 - **Tailwind CSS 4**, Radix UI, Lucide icons
 
@@ -77,12 +68,21 @@ npm run db:push       # Pousser le schéma sans migration (dev/proto)
 npm run db:studio     # Ouvrir Prisma Studio
 ```
 
+## Vérification TypeScript
+
+```bash
+npm run tsc           # Vérifie les types (copie routes.d.ts avant tsc --noEmit)
+```
+
+> Le script synchronise `.next/types/routes.d.ts` → `.next/dev/types/routes.d.ts` avant chaque check pour éviter les erreurs du validator auto-généré hors serveur de dev.
+
 ## Conventions
 
 - Chaque route handler importe son service et son schéma, appelle `handleError()` pour les erreurs
-- Les services accèdent à la BDD via `prisma` (singleton de `lib/prisma.ts`)
+- Les services accèdent à la BDD via `prisma` (singleton de `lib/prisma.ts`, driver `PrismaPg`)
 - Les schémas Zod définissent les types d'entrée (`CreateXInput`, `UpdateXInput`)
 - Les types DB Prisma sont re-exportés depuis `lib/types.ts` pour un import centralisé
+- La configuration Prisma (datasource, schéma, migrations) est dans `prisma.config.ts` — ne pas ajouter `url = env("DATABASE_URL")` dans `schema.prisma` (incompatible Prisma 7)
 
 ## Processus de migration (mock → BDD réelle)
 

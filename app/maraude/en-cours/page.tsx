@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import {
   ChevronLeft, MapPin, Plus, Check, ChevronDown,
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
-  Square, Users, Search,
+  Square, Users, Search, X, Pencil,
 } from 'lucide-react'
 import { PERSONNES, PRESTATIONS, ZONES } from '@/lib/data'
 import type { Personne, Encounter } from '@/lib/types'
@@ -28,6 +28,28 @@ const ICON_MAP: Record<string, React.ElementType> = {
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
 }
 
+const MESURE_LABELS: Record<string, string> = {
+  JEUNES_MARAUDE_MIXTE: 'Jeunes',
+  FAMILLE_MARAUDE_MIXTE: 'Famille',
+  EMR: 'EMR',
+}
+
+type Step = 'personnes' | 'suivi' | 'presta'
+
+interface PersonneDraft {
+  tempId: string
+  alias: string
+  sexe: string
+  age: string
+  origine: string
+  isNew: boolean
+  existingId?: string
+}
+
+function initials(alias: string) {
+  return alias.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+}
+
 function useElapsed() {
   const [elapsed, setElapsed] = useState(0)
   useEffect(() => {
@@ -39,21 +61,56 @@ function useElapsed() {
   return fmt(elapsed)
 }
 
+function ToggleButton({
+  value, active, onClick, className = '',
+}: {
+  value: string; active: boolean; onClick: () => void; className?: string
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-xl border font-semibold transition-colors cursor-pointer ${className}`}
+      style={{
+        borderColor: active ? 'var(--color-primary)' : 'var(--color-border)',
+        background: active ? 'var(--color-primary-soft)' : 'var(--color-surface)',
+        color: active ? 'var(--color-primary)' : 'var(--color-text)',
+      }}
+    >
+      {value}
+    </button>
+  )
+}
+
 function InteractionSheet({
   open,
   onOpenChange,
   onSubmit,
+  initialValues,
+  isEditing = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (e: Omit<Encounter, 'id'>) => void
+  initialValues?: Omit<Encounter, 'id'>
+  isEditing?: boolean
 }) {
-  const [step, setStep] = useState<'search' | 'presta'>('search')
+  const [step, setStep] = useState<Step>('personnes')
+
+  // Step 1 — personnes
+  const [personnes, setPersonnes] = useState<PersonneDraft[]>([])
+  const [addingPerson, setAddingPerson] = useState(true)
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<Personne | null>(null)
   const [quickAlias, setQuickAlias] = useState('')
   const [quickSexe, setQuickSexe] = useState('')
   const [quickAge, setQuickAge] = useState('')
+  const [quickOrigine, setQuickOrigine] = useState('')
+
+  // Step 2 — suivi
+  const [mesureType, setMesureType] = useState('')
+  const [situationFamiliale, setSituationFamiliale] = useState('')
+  const [noteSuivi, setNoteSuivi] = useState('')
+
+  // Step 3 — presta
   const [presta, setPresta] = useState<string[]>([])
   const [notes, setNotes] = useState('')
   const [zone, setZone] = useState(ZONES[0])
@@ -61,33 +118,103 @@ function InteractionSheet({
   useEffect(() => {
     if (!open) {
       const t = setTimeout(() => {
-        setStep('search'); setQuery(''); setSelected(null)
-        setQuickAlias(''); setQuickSexe(''); setQuickAge('')
+        setStep('personnes')
+        setPersonnes([]); setAddingPerson(true)
+        setQuery(''); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
+        setMesureType(''); setSituationFamiliale(''); setNoteSuivi('')
         setPresta([]); setNotes(''); setZone(ZONES[0])
       }, 350)
       return () => clearTimeout(t)
     }
+    if (initialValues) {
+      setPersonnes(initialValues.personnes.map(p => ({ ...p })))
+      setAddingPerson(false)
+      setMesureType(initialValues.mesureType ?? '')
+      setSituationFamiliale(initialValues.situationFamiliale ?? '')
+      setNoteSuivi(initialValues.noteSuivi ?? '')
+      setPresta(
+        initialValues.presta
+          .map(label => PRESTATIONS.find(p => p.label === label)?.id)
+          .filter(Boolean) as string[]
+      )
+      setNotes(initialValues.notes ?? '')
+      setZone(initialValues.zone ?? ZONES[0])
+      setStep('personnes')
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const matches = useMemo(() => {
     if (!query.trim()) return []
     const q = query.toLowerCase()
-    return PERSONNES.filter(p => p.alias.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q)).slice(0, 4)
+    return PERSONNES.filter(p =>
+      p.alias.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q)
+    ).slice(0, 4)
   }, [query])
 
-  const togglePresta = (id: string) =>
-    setPresta(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
+  const resetAddForm = () => {
+    setQuery(''); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
+  }
 
-  const canSubmit = (selected || quickAlias !== '') && presta.length > 0
+  const addFromSearch = (p: Personne) => {
+    setPersonnes(prev => [...prev, {
+      tempId: Math.random().toString(),
+      alias: p.alias,
+      sexe: p.sexe,
+      age: p.age,
+      origine: '?',
+      isNew: false,
+      existingId: p.id,
+    }])
+    resetAddForm()
+    setAddingPerson(false)
+  }
+
+  const addFromQuick = () => {
+    setPersonnes(prev => [...prev, {
+      tempId: Math.random().toString(),
+      alias: quickAlias || `Inconnu·e #${Math.floor(Math.random() * 99)}`,
+      sexe: quickSexe || '?',
+      age: quickAge || '?',
+      origine: quickOrigine || '?',
+      isNew: true,
+    }])
+    resetAddForm()
+    setAddingPerson(false)
+  }
+
+  const removePerson = (tempId: string) => {
+    setPersonnes(prev => {
+      const next = prev.filter(p => p.tempId !== tempId)
+      if (next.length === 0) setAddingPerson(true)
+      return next
+    })
+  }
+
+  const canAddQuick = quickAlias !== '' || quickSexe !== '' || quickAge !== ''
+
+  const handleContinuePersonnes = () => {
+    if (personnes.length >= 2) setStep('suivi')
+    else setStep('presta')
+  }
 
   const handleSubmit = () => {
     const now = new Date()
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     onSubmit({
-      alias: selected ? selected.alias : (quickAlias || `Inconnu·e #${Math.floor(Math.random() * 99)}`),
-      age: selected ? selected.age : quickAge,
-      sexe: selected ? selected.sexe : quickSexe,
-      isNew: !selected,
+      personnes: personnes.map(p => ({
+        tempId: p.tempId,
+        alias: p.alias,
+        sexe: p.sexe,
+        age: p.age,
+        origine: p.origine,
+        isNew: p.isNew,
+        existingId: p.existingId,
+      })),
+      hasSuivi: personnes.length >= 2,
+      mesureType: mesureType || undefined,
+      situationFamiliale: situationFamiliale || undefined,
+      noteSuivi: noteSuivi || undefined,
       presta: presta.map(id => PRESTATIONS.find(p => p.id === id)!.label),
       notes,
       time,
@@ -95,115 +222,297 @@ function InteractionSheet({
     })
   }
 
+  const canSubmit = personnes.length > 0 && presta.length > 0
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" showClose>
         <SheetHeader>
           <SheetDescription>Nouvelle rencontre</SheetDescription>
           <SheetTitle>
-            {step === 'search' ? 'Personne rencontrée ?' : 'Prestations & notes'}
+            {step === 'personnes' ? 'Personnes rencontrées' :
+             step === 'suivi' ? 'Suivi commun' :
+             'Prestations & notes'}
           </SheetTitle>
         </SheetHeader>
 
         <SheetBody>
-          {step === 'search' && (
-            <>
-              <Input
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                placeholder="Alias, description, surnom…"
-                icon={<Search size={18} />}
-              />
 
-              {matches.length > 0 && (
+          {/* ── ÉTAPE 1 : PERSONNES ────────────────────────────────── */}
+          {step === 'personnes' && (
+            <>
+              {/* Liste des personnes déjà ajoutées */}
+              {personnes.length > 0 && (
                 <div className="space-y-2">
-                  {matches.map(p => (
-                    <Card key={p.id} onClick={() => { setSelected(p); setStep('presta') }} padding="sm">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-(--color-primary-soft) text-(--color-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
-                          {p.alias.split(' ').map((w: string) => w[0]).join('').slice(0, 2)}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-[15px] font-semibold text-(--color-text)">{p.alias}</p>
-                          <p className="text-[12px] text-(--color-text-muted)">{p.desc}</p>
-                        </div>
-                        <span className="text-[11px] text-(--color-text-faint)">{p.lastSeen}</span>
+                  <Label size="xs">
+                    {personnes.length} personne{personnes.length > 1 ? 's' : ''} dans cette rencontre
+                  </Label>
+                  {personnes.map(p => (
+                    <div
+                      key={p.tempId}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-(--color-border) bg-(--color-surface)"
+                    >
+                      <div
+                        className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-[12px] shrink-0"
+                        style={{
+                          background: p.isNew ? 'var(--color-warning-soft)' : 'var(--color-primary-soft)',
+                          color: p.isNew ? 'var(--color-warning)' : 'var(--color-primary)',
+                        }}
+                      >
+                        {initials(p.alias)}
                       </div>
-                    </Card>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[14px] font-semibold text-(--color-text) truncate">{p.alias}</p>
+                        <p className="text-[11px] text-(--color-text-muted)">
+                          {p.sexe} · {p.age} · {p.origine}
+                          {p.isNew && ' · nouveau'}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => removePerson(p.tempId)}
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-(--color-text-faint) hover:bg-(--color-surface-alt) hover:text-(--color-text) transition-colors cursor-pointer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
                   ))}
+
+                  {personnes.length >= 2 && (
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-(--color-primary-soft)">
+                      <Users size={13} className="text-(--color-primary)" />
+                      <span className="text-[12px] font-semibold text-(--color-primary)">
+                        Groupe · un suivi commun sera créé
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div className="space-y-3">
-                <Label size="xs">Identité rapide (nouvelle personne)</Label>
-                <Input
-                  value={quickAlias}
-                  onChange={e => setQuickAlias(e.target.value)}
-                  placeholder="Alias / surnom (optionnel)"
-                />
-                <div>
-                  <Label className="mb-1.5 block">Sexe perçu</Label>
-                  <div className="flex gap-2">
-                    {['F', 'H', 'Autre', '?'].map(s => (
+              {/* Formulaire d'ajout (collapsible après la 1re personne) */}
+              {addingPerson ? (
+                <div className="space-y-3">
+                  {personnes.length > 0 && (
+                    <div className="flex items-center justify-between">
+                      <Label size="xs">Ajouter une autre personne</Label>
                       <button
-                        key={s}
-                        onClick={() => setQuickSexe(s)}
-                        className="flex-1 h-11 rounded-xl border font-semibold text-[14px] transition-colors cursor-pointer"
-                        style={{
-                          borderColor: quickSexe === s ? 'var(--color-primary)' : 'var(--color-border)',
-                          background: quickSexe === s ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                          color: quickSexe === s ? 'var(--color-primary)' : 'var(--color-text)',
-                        }}
-                      >{s}</button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {['0-6', '7-15', '16-24', '25-39', '40-59', '60+'].map(a => (
-                      <button
-                        key={a}
-                        onClick={() => setQuickAge(a)}
-                        className="h-11 rounded-xl border font-semibold text-[14px] transition-colors cursor-pointer tabular-nums"
-                        style={{
-                          borderColor: quickAge === a ? 'var(--color-primary)' : 'var(--color-border)',
-                          background: quickAge === a ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                          color: quickAge === a ? 'var(--color-primary)' : 'var(--color-text)',
-                        }}
-                      >{a}</button>
-                    ))}
-                  </div>
-                </div>
-              </div>
+                        onClick={() => { resetAddForm(); setAddingPerson(false) }}
+                        className="text-[12px] text-(--color-text-muted) hover:text-(--color-text) cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  )}
 
-              <Button size="lg" full onClick={() => setStep('presta')}>
-                Continuer →
+                  <Input
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Alias, description, surnom…"
+                    icon={<Search size={18} />}
+                  />
+
+                  {matches.length > 0 && (
+                    <div className="space-y-2">
+                      {matches.map(p => (
+                        <Card key={p.id} onClick={() => addFromSearch(p)} padding="sm">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-(--color-primary-soft) text-(--color-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
+                              {initials(p.alias)}
+                            </div>
+                            <div className="flex-1">
+                              <p className="text-[15px] font-semibold text-(--color-text)">{p.alias}</p>
+                              <p className="text-[12px] text-(--color-text-muted)">{p.desc}</p>
+                            </div>
+                            <span className="text-[11px] text-(--color-text-faint)">{p.lastSeen}</span>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-3 pt-1">
+                    <Label size="xs">Saisie rapide (nouvelle personne)</Label>
+                    <Input
+                      value={quickAlias}
+                      onChange={e => setQuickAlias(e.target.value)}
+                      placeholder="Alias / surnom (optionnel)"
+                    />
+                    <div>
+                      <Label className="mb-1.5 block">Sexe perçu</Label>
+                      <div className="flex gap-2">
+                        {['F', 'H', '?'].map(s => (
+                          <ToggleButton
+                            key={s} value={s} active={quickSexe === s}
+                            onClick={() => setQuickSexe(quickSexe === s ? '' : s)}
+                            className="flex-1 h-10 text-[14px]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {['0-6', '7-15', '16-24', '25-39', '40-59', '60+'].map(a => (
+                          <ToggleButton
+                            key={a} value={a} active={quickAge === a}
+                            onClick={() => setQuickAge(quickAge === a ? '' : a)}
+                            className="h-10 text-[13px] tabular-nums"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <Label className="mb-1.5 block">Origine</Label>
+                      <div className="grid grid-cols-4 gap-2">
+                        {[['FR', 'Française'], ['UE', 'UE'], ['Hors-UE', 'Hors-UE'], ['?', '?']].map(([val, label]) => (
+                          <ToggleButton
+                            key={val} value={label} active={quickOrigine === val}
+                            onClick={() => setQuickOrigine(quickOrigine === val ? '' : val)}
+                            className="h-10 text-[11px]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <Button
+                      size="md" full
+                      icon={<Plus size={16} />}
+                      onClick={addFromQuick}
+                      disabled={!canAddQuick}
+                    >
+                      Ajouter cette personne
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAddingPerson(true)}
+                  className="w-full h-11 rounded-xl border-2 border-dashed border-(--color-border) text-(--color-text-muted) text-[14px] font-semibold flex items-center justify-center gap-2 hover:border-(--color-primary) hover:text-(--color-primary) transition-colors cursor-pointer"
+                >
+                  <Plus size={16} />
+                  Ajouter une autre personne
+                </button>
+              )}
+
+              <Button
+                size="lg" full
+                onClick={handleContinuePersonnes}
+                disabled={personnes.length === 0 || addingPerson}
+              >
+                {personnes.length >= 2 ? 'Configurer le suivi →' : 'Continuer →'}
               </Button>
             </>
           )}
 
+          {/* ── ÉTAPE 2 : SUIVI ────────────────────────────────────── */}
+          {step === 'suivi' && (
+            <>
+              {/* Récap personnes */}
+              <div className="flex flex-wrap gap-1.5">
+                {personnes.map(p => (
+                  <span
+                    key={p.tempId}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold"
+                    style={{ background: 'var(--color-primary-soft)', color: 'var(--color-primary)' }}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center text-[9px] font-bold">
+                      {initials(p.alias).slice(0, 1)}
+                    </span>
+                    {p.alias.split(' ')[0]}
+                  </span>
+                ))}
+              </div>
+
+              <div>
+                <Label className="mb-2 block">Type de mesure</Label>
+                <div className="flex gap-2">
+                  {[
+                    ['JEUNES_MARAUDE_MIXTE', 'Jeunes'],
+                    ['FAMILLE_MARAUDE_MIXTE', 'Famille'],
+                    ['EMR', 'EMR'],
+                  ].map(([val, label]) => (
+                    <ToggleButton
+                      key={val} value={label} active={mesureType === val}
+                      onClick={() => setMesureType(mesureType === val ? '' : val)}
+                      className="flex-1 h-11 text-[14px]"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <Label className="mb-2 block">Situation familiale</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    ['PERSONNE_SEULE', 'Seul·e'],
+                    ['FAMILLE_MONOPARENTALE', 'Monoparentale'],
+                    ['COUPLE_SANS_ENFANT', 'Couple'],
+                    ['COUPLE_AVEC_ENFANT', 'Couple + enfants'],
+                  ].map(([val, label]) => (
+                    <ToggleButton
+                      key={val} value={label} active={situationFamiliale === val}
+                      onClick={() => setSituationFamiliale(situationFamiliale === val ? '' : val)}
+                      className="h-11 text-[13px]"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <Label className="mb-1.5 block">Note suivi (optionnelle)</Label>
+                <Textarea
+                  value={noteSuivi}
+                  onChange={e => setNoteSuivi(e.target.value)}
+                  placeholder="Contexte, historique, observations…"
+                  rows={2}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setStep('personnes')} className="flex-1">
+                  ← Retour
+                </Button>
+                <Button size="md" onClick={() => setStep('presta')} className="flex-2">
+                  Continuer →
+                </Button>
+              </div>
+            </>
+          )}
+
+          {/* ── ÉTAPE 3 : PRESTATIONS ──────────────────────────────── */}
           {step === 'presta' && (
             <>
-              {selected ? (
-                <div className="flex items-center gap-3 px-3 py-2.5 bg-(--color-primary-soft) rounded-xl">
-                  <div className="w-9 h-9 rounded-xl bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
-                    {selected.alias.split(' ').map((w: string) => w[0]).join('').slice(0, 2)}
+              {/* Récap personne(s) */}
+              {personnes.length === 1 ? (
+                personnes[0].isNew ? (
+                  <div className="flex items-center gap-2 px-3 py-2 bg-(--color-warning-soft) rounded-xl">
+                    <UserPlus size={14} className="text-(--color-warning)" />
+                    <span className="text-[12px] font-semibold text-(--color-warning)">
+                      Nouvelle personne · {personnes[0].sexe || '?'} · {personnes[0].age || 'âge ?'}
+                    </span>
                   </div>
-                  <div className="flex-1">
-                    <p className="text-[14px] font-semibold text-(--color-text)">{selected.alias}</p>
-                    <p className="text-[12px] text-(--color-text-muted) truncate">{selected.desc}</p>
+                ) : (
+                  <div className="flex items-center gap-3 px-3 py-2.5 bg-(--color-primary-soft) rounded-xl">
+                    <div className="w-9 h-9 rounded-xl bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
+                      {initials(personnes[0].alias)}
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-[14px] font-semibold text-(--color-text)">{personnes[0].alias}</p>
+                      <p className="text-[12px] text-(--color-text-muted)">{personnes[0].sexe} · {personnes[0].age}</p>
+                    </div>
+                    <button onClick={() => setStep('personnes')} className="text-[12px] font-semibold text-(--color-primary) cursor-pointer">
+                      Changer
+                    </button>
                   </div>
-                  <button onClick={() => { setSelected(null); setStep('search') }} className="text-[12px] font-semibold text-(--color-primary) cursor-pointer">
-                    Changer
-                  </button>
-                </div>
+                )
               ) : (
-                <div className="flex items-center gap-2 px-3 py-2 bg-(--color-warning-soft) rounded-xl">
-                  <UserPlus size={14} className="text-(--color-warning)" />
-                  <span className="text-[12px] font-semibold text-(--color-warning)">
-                    Nouvelle personne · {quickSexe || '?'} · {quickAge || 'âge ?'}
+                <div className="flex items-center gap-2 px-3 py-2 bg-(--color-primary-soft) rounded-xl">
+                  <Users size={14} className="text-(--color-primary)" />
+                  <span className="text-[12px] font-semibold text-(--color-primary)">
+                    {personnes.length} personnes · Suivi commun
+                    {mesureType ? ` · ${MESURE_LABELS[mesureType]}` : ''}
                   </span>
+                  <button onClick={() => setStep('suivi')} className="ml-auto text-[12px] font-semibold text-(--color-primary) cursor-pointer">
+                    Modifier
+                  </button>
                 </div>
               )}
 
@@ -234,7 +543,7 @@ function InteractionSheet({
                     return (
                       <button
                         key={p.id}
-                        onClick={() => togglePresta(p.id)}
+                        onClick={() => setPresta(prev => prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id])}
                         className="h-20 rounded-2xl border flex flex-col items-center justify-center gap-1.5 text-[11px] font-semibold relative cursor-pointer transition-colors"
                         style={{
                           borderColor: on ? 'var(--color-primary)' : 'var(--color-border)',
@@ -266,7 +575,7 @@ function InteractionSheet({
               </div>
 
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setStep('search')} className="flex-1">
+                <Button variant="secondary" onClick={() => setStep(personnes.length >= 2 ? 'suivi' : 'personnes')} className="flex-1">
                   ← Retour
                 </Button>
                 <Button
@@ -274,9 +583,9 @@ function InteractionSheet({
                   icon={<Check size={16} strokeWidth={2.5} />}
                   disabled={!canSubmit}
                   onClick={handleSubmit}
-                  className="flex-[2]"
+                  className="flex-2"
                 >
-                  Enregistrer
+                  {isEditing ? 'Mettre à jour' : 'Enregistrer'}{personnes.length > 1 ? ` (${personnes.length})` : ''}
                 </Button>
               </div>
             </>
@@ -292,9 +601,28 @@ export default function MaraudeEnCoursPage() {
   const elapsed = useElapsed()
   const [encounters, setEncounters] = useState<Encounter[]>([])
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+
+  const totalPersonnes = encounters.reduce((sum, e) => sum + e.personnes.length, 0)
+  const editingEncounter = editingId ? encounters.find(e => e.id === editingId) : undefined
+
+  const handleSheetOpenChange = (open: boolean) => {
+    setSheetOpen(open)
+    if (!open) setEditingId(null)
+  }
+
+  const handleOpenEdit = (enc: Encounter) => {
+    setEditingId(enc.id)
+    setSheetOpen(true)
+  }
 
   const handleAddEncounter = (e: Omit<Encounter, 'id'>) => {
-    setEncounters(prev => [{ ...e, id: Math.random().toString() }, ...prev])
+    if (editingId) {
+      setEncounters(prev => prev.map(enc => enc.id === editingId ? { ...e, id: editingId } : enc))
+      setEditingId(null)
+    } else {
+      setEncounters(prev => [{ ...e, id: Math.random().toString() }, ...prev])
+    }
     setSheetOpen(false)
   }
 
@@ -313,7 +641,10 @@ export default function MaraudeEnCoursPage() {
             <div className="flex items-baseline gap-4 mt-0.5">
               <span className="text-[22px] font-bold text-(--color-text) tabular-nums font-mono tracking-tight">{elapsed}</span>
               <span className="text-[13px] text-(--color-text-muted) font-semibold">
-                <span className="text-(--color-primary) text-[17px] font-bold">{encounters.length}</span> rencontres
+                <span className="text-(--color-primary) text-[17px] font-bold">{totalPersonnes}</span> personnes
+                {encounters.length > 0 && (
+                  <span className="ml-1 text-(--color-text-faint)">· {encounters.length} rencontre{encounters.length > 1 ? 's' : ''}</span>
+                )}
               </span>
             </div>
           </div>
@@ -338,40 +669,79 @@ export default function MaraudeEnCoursPage() {
           </div>
         )}
 
-        {encounters.map(e => (
-          <Card key={e.id} padding="md">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-[13px] shrink-0"
-                  style={{
-                    background: e.isNew ? 'var(--color-warning-soft)' : 'var(--color-primary-soft)',
-                    color: e.isNew ? 'var(--color-warning)' : 'var(--color-primary)',
-                  }}
-                >
-                  {e.alias.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+        {encounters.map(e => {
+          const isGroupe = e.personnes.length > 1
+          const first = e.personnes[0]
+
+          return (
+            <Card key={e.id} padding="md">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  {isGroupe ? (
+                    <div className="w-9 h-9 rounded-xl bg-(--color-primary-soft) flex items-center justify-center shrink-0">
+                      <Users size={16} className="text-(--color-primary)" />
+                    </div>
+                  ) : (
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-[13px] shrink-0"
+                      style={{
+                        background: first.isNew ? 'var(--color-warning-soft)' : 'var(--color-primary-soft)',
+                        color: first.isNew ? 'var(--color-warning)' : 'var(--color-primary)',
+                      }}
+                    >
+                      {initials(first.alias)}
+                    </div>
+                  )}
+                  <div>
+                    {isGroupe ? (
+                      <>
+                        <p className="text-[15px] font-semibold text-(--color-text)">
+                          {e.personnes.map(p => p.alias.split(' ')[0]).join(', ')}
+                        </p>
+                        <p className="text-[12px] text-(--color-text-muted)">
+                          {e.time} · {e.personnes.length} personnes · Suivi
+                          {e.mesureType ? ` ${MESURE_LABELS[e.mesureType]}` : ''}
+                          {e.zone ? ` · ${e.zone}` : ''}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-[15px] font-semibold text-(--color-text)">{first.alias}</p>
+                        <p className="text-[12px] text-(--color-text-muted)">
+                          {e.time}
+                          {first.age && first.age !== '?' ? ` · ${first.age}` : ''}
+                          {first.sexe && first.sexe !== '?' ? ` · ${first.sexe}` : ''}
+                          {e.zone ? ` · ${e.zone}` : ''}
+                          {first.isNew ? ' · NOUVEAU' : ''}
+                        </p>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <p className="text-[15px] font-semibold text-(--color-text)">{e.alias}</p>
-                  <p className="text-[12px] text-(--color-text-muted)">
-                    {e.time}{e.age ? ` · ${e.age}` : ''}{e.sexe ? ` · ${e.sexe}` : ''}{e.zone ? ` · ${e.zone}` : ''}{e.isNew ? ' · NOUVEAU' : ''}
-                  </p>
-                </div>
+                <span className="text-[11px] font-semibold text-(--color-success) flex items-center gap-1">
+                  <Check size={12} />Local
+                </span>
               </div>
-              <span className="text-[11px] font-semibold text-(--color-success) flex items-center gap-1">
-                <Check size={12} />Local
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {e.presta.map(p => <Badge key={p}>{p}</Badge>)}
-            </div>
-            {e.notes && (
-              <p className="mt-2.5 text-[13px] text-(--color-text-muted) italic pl-2.5 border-l-2 border-(--color-border)">
-                « {e.notes} »
-              </p>
-            )}
-          </Card>
-        ))}
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {e.presta.map(p => <Badge key={p}>{p}</Badge>)}
+              </div>
+              {e.notes && (
+                <p className="mt-2.5 text-[13px] text-(--color-text-muted) italic pl-2.5 border-l-2 border-(--color-border)">
+                  « {e.notes} »
+                </p>
+              )}
+              <div className="flex justify-end mt-2">
+                <button
+                  onClick={() => handleOpenEdit(e)}
+                  className="flex items-center gap-1 text-[12px] font-semibold text-(--color-text-faint) hover:text-(--color-primary) transition-colors cursor-pointer"
+                >
+                  <Pencil size={11} />
+                  Modifier
+                </button>
+              </div>
+            </Card>
+          )
+        })}
       </div>
 
       {/* FAB */}
@@ -384,8 +754,10 @@ export default function MaraudeEnCoursPage() {
 
       <InteractionSheet
         open={sheetOpen}
-        onOpenChange={setSheetOpen}
+        onOpenChange={handleSheetOpenChange}
         onSubmit={handleAddEncounter}
+        initialValues={editingEncounter}
+        isEditing={!!editingId}
       />
     </div>
   )

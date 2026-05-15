@@ -77,6 +77,40 @@ Toutes les routes utilisent la validation Zod et une gestion d'erreurs centralis
 
 ## Changelog
 
+### 2026-05-15 — Migration vers Prisma 7
+
+**Upgrade Prisma 5 → 7**
+
+- Migration de `prisma` et `@prisma/client` de `^5.22.0` vers `^7.8.0`
+- Nouveau fichier `prisma.config.ts` : configuration centralisée (schéma, migrations, datasource) — remplace `url = env("DATABASE_URL")` dans `schema.prisma` (incompatible Prisma 7)
+- `lib/prisma.ts` : adoption du driver-based client via `PrismaPg` adapter (`@prisma/adapter-pg`)
+
+**Refactoring : suppression du module suivi social**
+
+- Suppression des routes `/api/persons/[id]/social-follow-up/*` (sante, logement, budget, enfance, close) et `/api/persons/[id]/social-profile`
+- Suppression des services `SocialFollowUpService` et `SocialProfileService`
+- Suppression des schémas Zod `social-follow-up.schema.ts` et `social-profile.schema.ts`
+- `PersonService` : retrait des `include: { social_profile: true }` (module supprimé)
+- `StatsService` : ajout de `getActionStats` pour les statistiques par type d'action
+- `lib/types.ts` : remplacement des anciens enums Prisma (`Gender`, `AgeRange`, `NationalityCategory`, etc.) par les nouveaux enums français et les nouveaux types `SuiviMaraude*`
+
+---
+
+### 2026-05-15 — Nouveau module : suivi maraude structuré
+
+**Refonte du schéma Prisma**
+
+- Remplacement du modèle de suivi social générique par un schéma de suivi maraude structuré
+- Nouveaux modèles :
+  - `SuiviMaraude` — suivi global rattaché à une maraude
+  - `SuiviMaraudePersonne` — suivi individuel par personne lors d'une maraude
+  - `SuiviMaraudeSituationInitiale` — situation initiale de la personne (logement, ressources, santé, etc.)
+  - `SuiviMaraudeSituationFinale` — situation finale / résultats de l'intervention
+- 21 nouveaux enums (nomenclature française) : `Sexe`, `TrancheAge`, `Origine`, `MesureType`, `SituationFamiliale`, `MesureEnfant`, `HabitatInitial`, `ZoneStationnement`, `RessourceType`, `AccesDroits`, `AccesSoins`, `PreventionSante`, `AsllProjet`, `AsllAcces`, `AsllMaintien`, `MediationTiers`, `MediationFinalite`, `MesureBudget`, `InsertionOrientation`, `InsertionAide`, `LogementFinal`
+- Migration SQL `20260515175944_suivi_maraude` appliquée
+
+---
+
 ### 2026-05-15 — État initial documenté
 
 **Mise en place du projet complet**
