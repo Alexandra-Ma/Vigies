@@ -3,32 +3,32 @@ import { UpsertSocialProfileSchema } from '@/lib/schemas/social-profile.schema'
 import * as SocialProfileService from '@/lib/services/social-profile.service'
 import { handleError } from '@/lib/api-utils'
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ personId: string }> }) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { personId } = await params
-    const profile = await SocialProfileService.getSocialProfile(personId)
+    const { id } = await params
+    const profile = await SocialProfileService.getSocialProfile(id)
     return NextResponse.json(profile)
   } catch (err) {
     return handleError(err)
   }
 }
 
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ personId: string }> }) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { personId } = await params
+    const { id } = await params
     const body = await req.json()
     const data = UpsertSocialProfileSchema.parse(body)
-    const profile = await SocialProfileService.upsertSocialProfile(personId, data)
+    const profile = await SocialProfileService.upsertSocialProfile(id, data)
     return NextResponse.json(profile)
   } catch (err) {
     return handleError(err)
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ personId: string }> }) {
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { personId } = await params
-    await SocialProfileService.deleteSocialProfile(personId)
+    const { id } = await params
+    await SocialProfileService.deleteSocialProfile(id)
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     return handleError(err)
