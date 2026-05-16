@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npx prisma generate && next build",
     "start": "next start",
     "db:generate": "source ~/.nvm/nvm.sh && nvm run 20 prisma generate",
     "db:migrate": "source ~/.nvm/nvm.sh && nvm run 20 prisma migrate dev",

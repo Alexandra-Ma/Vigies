@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { CreateSocialActionSchema, ListSocialActionsQuerySchema } from '@/lib/schemas/social-action.schema'
 import * as SocialActionService from '@/lib/services/social-action.service'
 import { handleError } from '@/lib/api-utils'
-import type { ActionType } from '@prisma/client'
 
 export async function GET(req: NextRequest) {
   try {
@@ -11,7 +10,7 @@ export async function GET(req: NextRequest) {
     )
     const actions = await SocialActionService.listSocialActions({
       person_id,
-      action_type: action_type as ActionType | undefined,
+      action_type,
     })
     return NextResponse.json(actions)
   } catch (err) {

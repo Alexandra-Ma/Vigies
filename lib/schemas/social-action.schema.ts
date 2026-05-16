@@ -30,5 +30,6 @@ export const ListSocialActionsQuerySchema = z.object({
   action_type: ActionTypeEnum.optional(),
 })
 
+export type ActionType = z.infer<typeof ActionTypeEnum>
 export type CreateSocialActionInput = z.infer<typeof CreateSocialActionSchema>
 export type UpdateSocialActionInput = z.infer<typeof UpdateSocialActionSchema>

@@ -1,7 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
-import type { ActionType } from '@prisma/client'
-import type { CreateSocialActionInput, UpdateSocialActionInput } from '@/lib/schemas/social-action.schema'
+import type { ActionType, CreateSocialActionInput, UpdateSocialActionInput } from '@/lib/schemas/social-action.schema'
 
 export async function createSocialAction(data: CreateSocialActionInput) {
   const person = await prisma.person.findUnique({ where: { id: data.person_id } })
