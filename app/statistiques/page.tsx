@@ -34,7 +34,7 @@ export default function StatistiquesPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Statistiques</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Statistiques</h1>
         <p className="text-sm text-(--color-text-muted) mt-1">Saison en cours · janvier – mai 2025</p>
       </div>
 
@@ -59,7 +59,7 @@ export default function StatistiquesPage() {
       {/* Bar chart — rencontres par mois */}
       <Card padding="md">
         <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Activité mensuelle</h2>
-        <div className="flex items-end gap-3 h-40">
+        <div className="flex items-end gap-1.5 sm:gap-3 h-32 sm:h-40">
           {MONTHLY.map(m => (
             <div key={m.mois} className="flex-1 flex flex-col items-center gap-1">
               <div className="w-full flex items-end gap-1 flex-1">

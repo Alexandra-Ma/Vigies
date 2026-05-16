@@ -26,8 +26,8 @@ export default function NouvelleMaraudePage() {
         Tableau de bord
       </Link>
 
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Nouvelle maraude</h1>
+      <div className="mb-5 sm:mb-8">
+        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Nouvelle maraude</h1>
         <p className="text-sm text-(--color-text-muted) mt-1">Configuration avant le départ</p>
       </div>
 

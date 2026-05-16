@@ -7,8 +7,8 @@ import { PERSONNES } from '@/lib/data'
 export default function PersonnesPage() {
   return (
     <>
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Personnes</h1>
+      <div className="mb-5 sm:mb-8">
+        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Personnes</h1>
         <p className="text-sm text-(--color-text-muted) mt-1">{PERSONNES.length} personnes dans la base</p>
       </div>
 

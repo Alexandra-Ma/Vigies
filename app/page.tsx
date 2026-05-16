@@ -16,7 +16,7 @@ export default function HomePage() {
 
       {/* Greeting */}
       <div>
-        <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Prête à sortir ?</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Prête à sortir ?</h1>
         <p className="text-sm text-(--color-text-muted) mt-1">Bonsoir, Léna</p>
       </div>
 
@@ -94,7 +94,7 @@ export default function HomePage() {
         </div>
 
         {/* Stats du jour */}
-        <div className="grid grid-cols-3 gap-3 mb-4">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
           <Card padding="md">
             <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">Venues</p>
             <p className="text-[26px] font-bold text-(--color-text) tabular-nums tracking-tight">{venuesAujourdhui}</p>

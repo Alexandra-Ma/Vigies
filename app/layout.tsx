@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="h-full flex flex-col bg-(--color-bg)">
         <TopBar />
         <main className="flex-1 min-h-0 overflow-auto">
-          <div className="max-w-6xl mx-auto px-6 py-8 w-full">
+          <div className="max-w-6xl mx-auto px-4 py-5 sm:px-6 sm:py-8 w-full">
             {children}
           </div>
         </main>

@@ -111,15 +111,15 @@ export default function SuivisPage() {
 
   return (
     <>
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex items-start justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Suivis maraude</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Suivis maraude</h1>
           <p className="text-sm text-(--color-text-muted) mt-1">
             {loading ? '…' : `${suivis.length} dossier${suivis.length !== 1 ? 's' : ''} au total`}
           </p>
         </div>
-        <Link href="/suivis/nouveau">
-          <Button size="md" icon={<Plus size={16} />}>
+        <Link href="/suivis/nouveau" className="shrink-0">
+          <Button size="sm" icon={<Plus size={15} />}>
             Nouveau suivi
           </Button>
         </Link>

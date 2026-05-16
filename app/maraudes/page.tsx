@@ -26,13 +26,13 @@ const MARAUDES = [
 export default function MaraudesPage() {
   return (
     <>
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-start justify-between gap-3 mb-6 sm:mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Maraudes</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Maraudes</h1>
           <p className="text-sm text-(--color-text-muted) mt-1">4 sorties cette semaine · 31 rencontres</p>
         </div>
-        <Link href="/maraude/nouvelle" className="no-underline">
-          <Button icon={<Play size={16} fill="currentColor" />}>
+        <Link href="/maraude/nouvelle" className="no-underline shrink-0">
+          <Button size="sm" icon={<Play size={14} fill="currentColor" />}>
             Nouvelle maraude
           </Button>
         </Link>
@@ -52,7 +52,7 @@ export default function MaraudesPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-[15px] font-semibold text-(--color-text)">{m.date} · {m.zone}</p>
                   </div>
-                  <div className="flex items-center gap-3 mt-1 text-[13px] text-(--color-text-muted)">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[13px] text-(--color-text-muted)">
                     <span className="flex items-center gap-1"><Clock size={12} />{m.heure}–{m.fin} · {duree}</span>
                     <span className="flex items-center gap-1"><Users size={12} />{m.agents.join(', ')}</span>
                   </div>

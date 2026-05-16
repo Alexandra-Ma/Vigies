@@ -66,8 +66,8 @@ export default function AjoutVenuePage() {
         Retour à la liste
       </Link>
 
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-(--color-text) tracking-tight">Nouvelle venue</h1>
+      <div className="mb-5 sm:mb-8">
+        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Nouvelle venue</h1>
         <p className="text-sm text-(--color-text-muted) mt-1">Enregistrement d&apos;un passage au centre</p>
       </div>
 
@@ -246,7 +246,7 @@ export default function AjoutVenuePage() {
             disabled={!canSubmit}
             onClick={handleSubmit}
             icon={<Check size={18} strokeWidth={2.5} />}
-            className="flex-[2]"
+            className="flex-2"
           >
             Enregistrer la venue
           </Button>

@@ -31,10 +31,10 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       {/* Header card */}
       <Card padding="none" className="mb-6">
         <CardHeader>
-          <div className="flex items-start gap-4">
+          <div className="flex items-start gap-3 sm:gap-4">
             <Avatar name={person.alias} size="lg" />
-            <div className="flex-1">
-              <h1 className="text-[22px] font-bold text-(--color-text) tracking-tight">{person.alias}</h1>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-[18px] sm:text-[22px] font-bold text-(--color-text) tracking-tight">{person.alias}</h1>
               <p className="text-[13px] text-(--color-text-muted) mt-0.5">
                 {person.sexe} · {person.age} · {person.langue} · vu·e {person.lastSeen}
               </p>
