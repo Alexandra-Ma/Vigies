@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud, FolderHeart } from 'lucide-react'
+import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud, FolderHeart, Settings } from 'lucide-react'
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -89,6 +89,20 @@ export function TopBar() {
       </div>
 
       <ThemeToggle />
+
+      {/* Admin */}
+      <Link
+        href="/admin"
+        className={[
+          'w-8 h-8 rounded-lg flex items-center justify-center transition-colors no-underline shrink-0',
+          pathname.startsWith('/admin')
+            ? 'bg-(--color-primary-soft) text-(--color-primary)'
+            : 'text-(--color-text-muted) hover:bg-(--color-surface-alt)',
+        ].join(' ')}
+        title="Administration"
+      >
+        <Settings size={16} />
+      </Link>
 
       {/* Agent */}
       <div className="flex items-center gap-2 shrink-0">
