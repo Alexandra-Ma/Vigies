@@ -28,6 +28,27 @@
   color-scheme: light;
 }
 
+/* ── Thème Ambre ─────────────────────────────────────────────── */
+[data-theme="amber"] {
+  --color-bg: #FAF6F0;
+  --color-surface: #FFFCF7;
+  --color-surface-alt: #F2EBE0;
+  --color-border: #E5D9CA;
+  --color-text: #1C1008;
+  --color-text-muted: #6B5040;
+  --color-text-faint: #A8907A;
+  --color-primary: #C2620A;
+  --color-primary-hover: #9D4E08;
+  --color-primary-soft: #FEF0DC;
+  --color-on-primary: #FFFFFF;
+  --color-success: #2D7A4F;
+  --color-success-soft: #D1F0E0;
+  --color-warning: #B45309;
+  --color-warning-soft: #FDE8C8;
+  --color-danger: #C41F1F;
+  --color-danger-soft: #FEE2E2;
+}
+
 * {
   box-sizing: border-box;
 }
