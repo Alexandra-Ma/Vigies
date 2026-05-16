@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Chargement de NVM (adapter le chemin si nécessaire)
-export NVM_DIR="$HOME/.nvmrc"
+export NVM_DIR="$HOME/vigies/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
 # Se placer dans le dossier du projet
