@@ -5,7 +5,7 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
 # Se placer dans le dossier du projet
-cd /home/user/mon-projet
+cd /home/vigies/vigies
 
 # Installation, Build et Start
 npm install
