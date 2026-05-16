@@ -22,7 +22,7 @@ function ConfirmDialog({ title, body, confirmLabel = 'Confirmer', danger = false
 }) {
   return (
     <div className="absolute inset-0 bg-black/50 z-50 flex items-center justify-center p-6" onClick={onCancel}>
-      <div className="bg-(--color-bg) rounded-2xl w-full max-w-[420px] shadow-[0_20px_60px_rgba(0,0,0,0.3)] overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="bg-(--color-bg) rounded-2xl w-full max-w-105 shadow-[0_20px_60px_rgba(0,0,0,0.3)] overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="px-5 pt-5 pb-2">
           <div className="flex items-center gap-3 mb-2.5">
             <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', danger ? 'bg-(--color-danger-soft) text-(--color-danger)' : 'bg-(--color-warning-soft) text-(--color-warning)')}>
@@ -59,7 +59,7 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
   return (
     <>
       <div className="absolute inset-0 bg-black/40 z-10" onClick={onClose} />
-      <div className="absolute top-0 right-0 bottom-0 w-[440px] bg-(--color-bg) z-20 flex flex-col shadow-[-12px_0_40px_rgba(0,0,0,0.15)]">
+      <div className="absolute top-0 right-0 bottom-0 w-110 bg-(--color-bg) z-20 flex flex-col shadow-[-12px_0_40px_rgba(0,0,0,0.15)]">
         <div className="px-6 pt-5 pb-4 border-b border-(--color-border) bg-(--color-surface) flex items-center gap-3">
           <div className="flex-1">
             <div className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide">
@@ -140,7 +140,7 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
 
         <div className="px-6 py-4 border-t border-(--color-border) bg-(--color-surface) flex gap-2.5">
           <button onClick={onClose} className="flex-1 h-10 rounded-xl border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm font-semibold cursor-pointer hover:bg-(--color-surface-alt) transition-colors">Annuler</button>
-          <button onClick={() => form.label.trim() && onSave(form)} className="flex-[2] h-10 rounded-xl border-none bg-(--color-primary) text-(--color-on-primary) text-sm font-bold cursor-pointer hover:bg-(--color-primary-hover) transition-colors inline-flex items-center justify-center gap-1.5">
+          <button onClick={() => form.label.trim() && onSave(form)} className="flex-2 h-10 rounded-xl border-none bg-(--color-primary) text-(--color-on-primary) text-sm font-bold cursor-pointer hover:bg-(--color-primary-hover) transition-colors inline-flex items-center justify-center gap-1.5">
             <Check size={15} />{isNew ? 'Créer la prestation' : 'Enregistrer'}
           </button>
         </div>
@@ -188,7 +188,7 @@ function QuickCreate({ categories, onCreate }: { categories: PrestaCategory[]; o
               return (
                 <button key={name} onClick={() => setIcon(name)} title={name} className={cn(
                   'w-6 h-6 rounded flex items-center justify-center cursor-pointer border-none shrink-0 transition-colors',
-                  on ? 'bg-(--color-primary)/20 text-(--color-primary)' : 'bg-transparent text-(--color-text-muted) hover:bg-(--color-surface-alt)',
+                  on ? 'bg-primary/20 text-(--color-primary)' : 'bg-transparent text-(--color-text-muted) hover:bg-(--color-surface-alt)',
                 )}><I size={14} /></button>
               )
             })}
@@ -200,7 +200,7 @@ function QuickCreate({ categories, onCreate }: { categories: PrestaCategory[]; o
               return (
                 <button key={name} onClick={() => setIcon(name)} title={name} className={cn(
                   'w-6 h-6 rounded flex items-center justify-center cursor-pointer shrink-0 border transition-colors',
-                  on ? 'border-(--color-primary) bg-(--color-primary)/10 text-(--color-primary)' : 'border-(--color-border) bg-(--color-surface) text-(--color-text-muted)',
+                  on ? 'border-(--color-primary) bg-primary/10 text-(--color-primary)' : 'border-(--color-border) bg-(--color-surface) text-(--color-text-muted)',
                 )}><I size={13} /></button>
               )
             })}
@@ -272,7 +272,7 @@ export default function PrestationsPage() {
           </span>
         </div>
         <div className="flex gap-2 items-center mt-3.5 flex-wrap">
-          <div className="relative flex-1 min-w-[240px] max-w-[320px]">
+          <div className="relative flex-1 min-w-60 max-w-80">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-(--color-text-muted)" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Recherche prestation…"
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-(--color-border) bg-(--color-bg) text-(--color-text) text-[13px] outline-none focus:border-(--color-primary) transition-colors" />
@@ -311,7 +311,7 @@ export default function PrestationsPage() {
                   return (
                     <div
                       key={p.id}
-                      className="bg-(--color-surface) rounded-xl p-3.5 border border-(--color-border) flex items-center gap-3 transition-[border-color] hover:border-(--color-primary)/40"
+                      className="bg-(--color-surface) rounded-xl p-3.5 border border-(--color-border) flex items-center gap-3 transition-[border-color] hover:border-primary/40"
                       style={{ opacity: p.active ? 1 : 0.5 }}
                     >
                       <div className="w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0" style={{ background: cat.color + '22', color: cat.color }}>
