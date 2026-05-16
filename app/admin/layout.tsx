@@ -5,8 +5,12 @@ import { useState } from 'react'
 import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X } from 'lucide-react'
 import { ADMIN_USERS, ADMIN_PRESTATIONS, PRESTA_CATEGORIES, ADMIN_ROLES } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
+import type { LucideIcon } from 'lucide-react'
 
-const RAIL = [
+type RailItem = { href: string; label: string; icon: LucideIcon; count: number | null }
+type RailGroup = { group: string; items: RailItem[] }
+
+const RAIL: RailGroup[] = [
   {
     group: 'Comptes',
     items: [
