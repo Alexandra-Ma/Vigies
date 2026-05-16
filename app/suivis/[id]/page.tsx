@@ -294,6 +294,7 @@ function PersonneCard({ p, suiviId }: {
   p: SuiviComplet['personnes'][0]
   suiviId: string
 }) {
+  const [open, setOpen] = useState(false)
   const [sexe, setSexe] = useState<string | null>(p.sexe)
   const [tranche, setTranche] = useState<string | null>(p.tranche_age)
   const [origine, setOrigine] = useState<string | null>(p.origine)
@@ -308,42 +309,82 @@ function PersonneCard({ p, suiviId }: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sexe, tranche_age: tranche, origine, ressources }),
       })
+      setOpen(false)
     } finally {
       setSaving(false)
     }
   }
 
   const label = personLabel(p.person)
+  const metaChips = [
+    sexe ? (sexe === 'H' ? 'Homme' : 'Femme') : null,
+    tranche ? TRANCHE_AGE_LABELS[tranche] : null,
+    origine ? ORIGINE_LABELS[origine] : null,
+  ].filter(Boolean) as string[]
 
   return (
-    <Card padding="md">
-      <div className="flex items-center gap-3 mb-4">
-        <div className="w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-[13px] shrink-0 bg-(--color-primary-soft) text-(--color-primary)">
+    <Card padding="none">
+      {/* Header — toujours visible */}
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center gap-3 px-4 py-3 cursor-pointer text-left"
+      >
+        <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-[12px] shrink-0 bg-(--color-primary-soft) text-(--color-primary)">
           {initials(label)}
         </div>
-        <p className="text-[15px] font-semibold text-(--color-text)">{label}</p>
-      </div>
-      <div className="space-y-4">
-        <div>
-          <Label className="mb-1.5 block">Sexe</Label>
-          <RadioGrid options={{ H: 'Homme', F: 'Femme' }} value={sexe} onChange={setSexe} cols={2} />
+        <div className="flex-1 min-w-0">
+          <p className="text-[14px] font-semibold text-(--color-text) leading-tight">{label}</p>
+          {metaChips.length > 0 && (
+            <p className="text-[11px] text-(--color-text-muted) mt-0.5 truncate">{metaChips.join(' · ')}</p>
+          )}
         </div>
-        <div>
-          <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
-          <RadioGrid options={TRANCHE_AGE_LABELS} value={tranche} onChange={setTranche} cols={3} />
+        <ChevronDown
+          size={16}
+          className="shrink-0 text-(--color-text-faint) transition-transform"
+          style={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}
+        />
+      </button>
+
+      {/* Ressources — visibles même replié */}
+      {ressources.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 px-4 pb-3">
+          {ressources.map(r => (
+            <span
+              key={r}
+              className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+              style={{ background: 'var(--color-surface-alt)', color: 'var(--color-text-muted)' }}
+            >
+              {RESSOURCE_LABELS[r] ?? r}
+            </span>
+          ))}
         </div>
-        <div>
-          <Label className="mb-1.5 block">Origine</Label>
-          <RadioGrid options={ORIGINE_LABELS} value={origine} onChange={setOrigine} cols={2} />
+      )}
+
+      {/* Formulaire — visible seulement si ouvert */}
+      {open && (
+        <div className="border-t border-(--color-border) px-4 pt-4 pb-4 space-y-4">
+          <div>
+            <Label className="mb-1.5 block">Sexe</Label>
+            <RadioGrid options={{ H: 'Homme', F: 'Femme' }} value={sexe} onChange={setSexe} cols={2} />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
+            <RadioGrid options={TRANCHE_AGE_LABELS} value={tranche} onChange={setTranche} cols={3} />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Origine</Label>
+            <RadioGrid options={ORIGINE_LABELS} value={origine} onChange={setOrigine} cols={2} />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Ressources</Label>
+            <MultiGrid options={RESSOURCE_LABELS} value={ressources} onChange={setRessources} cols={2} />
+          </div>
+          <Button size="sm" icon={<Save size={14} />} onClick={handleSave} disabled={saving}>
+            {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </Button>
         </div>
-        <div>
-          <Label className="mb-1.5 block">Ressources</Label>
-          <MultiGrid options={RESSOURCE_LABELS} value={ressources} onChange={setRessources} cols={2} />
-        </div>
-        <Button size="sm" icon={<Save size={14} />} onClick={handleSave} disabled={saving}>
-          {saving ? 'Enregistrement…' : 'Enregistrer'}
-        </Button>
-      </div>
+      )}
     </Card>
   )
 }
@@ -597,6 +638,14 @@ export default function SuiviDetailPage() {
 
       <div className="space-y-8 px-4 pb-12">
 
+        {/* ── Type de maraude ─────────────────────────────────── */}
+        <section>
+          <SectionHeader>Type de maraude</SectionHeader>
+          <Card padding="md">
+            <MultiGrid options={MESURE_LABELS} value={initMesures} onChange={setInitMesures} cols={2} />
+          </Card>
+        </section>
+
         {/* ── Personnes ───────────────────────────────────────── */}
         <section>
           <SectionHeader>Personnes · {suivi.personnes.length}</SectionHeader>
@@ -614,10 +663,6 @@ export default function SuiviDetailPage() {
         <section>
           <SectionHeader>Situation initiale</SectionHeader>
           <div className="space-y-2">
-
-            <Volet title="Mesures" count={initMesures.length} defaultOpen>
-              <MultiGrid options={MESURE_LABELS} value={initMesures} onChange={setInitMesures} cols={2} />
-            </Volet>
 
             <Volet title="Composition familiale" count={(initSituFam ? 1 : 0) + initMesuresEnfants.length}>
               <SousVolet title="Situation familiale">

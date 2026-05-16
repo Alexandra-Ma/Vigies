@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud, FolderHeart } from 'lucide-react'
 
 const NAV = [
@@ -12,14 +13,46 @@ const NAV = [
   { href: '/statistiques', label: 'Statistiques', icon: BarChart3 },
 ]
 
+type Theme = 'indigo' | 'amber'
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>('indigo')
+
+  useEffect(() => {
+    const stored = localStorage.getItem('theme') as Theme | null
+    if (stored === 'amber') setTheme('amber')
+  }, [])
+
+  const toggle = () => {
+    const next: Theme = theme === 'indigo' ? 'amber' : 'indigo'
+    setTheme(next)
+    localStorage.setItem('theme', next)
+    if (next === 'amber') {
+      document.documentElement.setAttribute('data-theme', 'amber')
+    } else {
+      document.documentElement.removeAttribute('data-theme')
+    }
+  }
+
+  return (
+    <button
+      onClick={toggle}
+      title={theme === 'indigo' ? 'Passer au thème ambre' : 'Passer au thème indigo'}
+      className="w-8 h-8 rounded-lg flex items-center justify-center text-[16px] transition-colors hover:bg-(--color-surface-alt) cursor-pointer shrink-0"
+    >
+      {theme === 'indigo' ? '🟠' : '🔵'}
+    </button>
+  )
+}
+
 export function TopBar() {
   const pathname = usePathname()
 
   return (
-    <header className="h-14 bg-[var(--color-surface)] border-b border-[var(--color-border)] flex items-center px-4 md:px-6 gap-3 md:gap-6 shrink-0 sticky top-0 z-40">
+    <header className="h-14 bg-(--color-surface) border-b border-(--color-border) flex items-center px-4 md:px-6 gap-3 md:gap-6 shrink-0 sticky top-0 z-40">
       {/* Wordmark */}
-      <Link href="/" className="flex items-center gap-2 text-[var(--color-text)] no-underline shrink-0">
-        <div className="w-7 h-7 rounded-lg bg-[var(--color-primary)] flex items-center justify-center">
+      <Link href="/" className="flex items-center gap-2 text-(--color-text) no-underline shrink-0">
+        <div className="w-7 h-7 rounded-lg bg-(--color-primary) flex items-center justify-center">
           <MapPin size={14} className="text-white" />
         </div>
         <span className="font-bold text-base tracking-tight hidden md:inline">Vigies</span>
@@ -36,8 +69,8 @@ export function TopBar() {
               className={[
                 'flex items-center gap-1.5 px-2.5 md:px-3.5 py-2 rounded-lg text-[13px] font-semibold transition-colors no-underline',
                 active
-                  ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)]'
-                  : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text)]',
+                  ? 'bg-(--color-primary-soft) text-(--color-primary)'
+                  : 'text-(--color-text-muted) hover:bg-(--color-surface-alt) hover:text-(--color-text)',
               ].join(' ')}
             >
               <Icon size={16} className="shrink-0" />
@@ -55,12 +88,14 @@ export function TopBar() {
         SYNCHRO
       </div>
 
+      <ThemeToggle />
+
       {/* Agent */}
       <div className="flex items-center gap-2 shrink-0">
-        <div className="w-8 h-8 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center text-xs font-bold shrink-0">
+        <div className="w-8 h-8 rounded-full bg-(--color-primary) text-white flex items-center justify-center text-xs font-bold shrink-0">
           LM
         </div>
-        <span className="text-[13px] font-semibold text-[var(--color-text)] hidden md:inline">Léna M.</span>
+        <span className="text-[13px] font-semibold text-(--color-text) hidden md:inline">Léna M.</span>
       </div>
     </header>
   )
