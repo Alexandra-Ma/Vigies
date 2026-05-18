@@ -184,6 +184,7 @@ type JournalEntry = {
   text: string
   icon: string | null
   theme_color: string | null
+  theme: AccompagnementTheme | null
   person_label: string | null
   agent: string
   created_at: string
@@ -650,6 +651,7 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
       text: `${label} · Mesure engagée · ${themeDef?.label} › ${groupe} · ${mesure}`,
       icon: 'FileText',
       theme_color: themeDef?.color ?? null,
+      theme: theme as AccompagnementTheme,
       person_label: label,
     }
     if (isMock) {
@@ -679,6 +681,7 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
         text: `${label} · Statut → ${statutLabel} · ${themeDef?.label} › ${popoverItem.mesure}${note.trim() ? `\n${note.trim()}` : ''}`,
         icon: 'Check',
         theme_color: themeDef?.color ?? null,
+        theme: (popoverItem.theme ?? null) as AccompagnementTheme | null,
         person_label: label,
       }
       onJournalAdd(journalPayload)
@@ -707,6 +710,7 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
       text: `${label} · Mesure retirée · ${themeDef?.label} › ${popoverItem.mesure}`,
       icon: 'X',
       theme_color: themeDef?.color ?? null,
+      theme: (popoverItem.theme ?? null) as AccompagnementTheme | null,
       person_label: label,
     }
     onJournalAdd(journalPayload)
@@ -797,19 +801,35 @@ function JournalBord({ entries, suiviId, onAdd }: {
   suiviId: string
   onAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => void
 }) {
-  const [filter, setFilter] = useState<'all' | JournalKind>('all')
+  const [kindFilter, setKindFilter] = useState<'all' | JournalKind>('all')
+  const [themeFilters, setThemeFilters] = useState<Set<AccompagnementTheme>>(new Set())
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const filtered = filter === 'all' ? entries : entries.filter(e => e.kind === filter)
+  function toggleTheme(id: AccompagnementTheme) {
+    setThemeFilters(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const filtered = entries.filter(e => {
+    if (kindFilter !== 'all' && e.kind !== kindFilter) return false
+    if (themeFilters.size > 0) {
+      if (!e.theme || !themeFilters.has(e.theme)) return false
+    }
+    return true
+  })
   const grouped = useMemo(() => groupByDate([...filtered].reverse()), [filtered])
 
   const submit = async () => {
     if (!draft.trim()) return
     setSubmitting(true)
     try {
-      await addJournalEntryApi(suiviId, { kind: 'NOTE', text: draft.trim(), icon: 'FileText', theme_color: null, person_label: null })
-      onAdd({ kind: 'NOTE', text: draft.trim(), icon: 'FileText', theme_color: null, person_label: null })
+      await addJournalEntryApi(suiviId, { kind: 'NOTE', text: draft.trim(), icon: 'FileText', theme_color: null, theme: null, person_label: null })
+      onAdd({ kind: 'NOTE', text: draft.trim(), icon: 'FileText', theme_color: null, theme: null, person_label: null })
       setDraft('')
     } finally { setSubmitting(false) }
   }
@@ -823,11 +843,11 @@ function JournalBord({ entries, suiviId, onAdd }: {
           <p className="text-[14px] font-bold text-(--color-text) flex-1">Journal de bord</p>
           <span className="text-[11px] text-(--color-text-muted) font-semibold">{entries.length} entrées</span>
         </div>
-        <div className="flex gap-1.5 flex-wrap">
+        <div className="flex gap-1.5 flex-wrap mb-2">
           {JOURNAL_KIND_FILTERS.map(f => {
-            const on = filter === f.id
+            const on = kindFilter === f.id
             return (
-              <button key={f.id} type="button" onClick={() => setFilter(f.id as typeof filter)}
+              <button key={f.id} type="button" onClick={() => { setKindFilter(f.id as typeof kindFilter); if (f.id !== 'MESURE') setThemeFilters(new Set()) }}
                 className="px-2 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition-colors"
                 style={{
                   background: on ? 'var(--color-primary)' : 'var(--color-surface-alt)',
@@ -839,6 +859,43 @@ function JournalBord({ entries, suiviId, onAdd }: {
             )
           })}
         </div>
+        {kindFilter === 'MESURE' && (
+          <div className="flex gap-1.5 flex-wrap mt-2">
+            <button type="button" onClick={() => setThemeFilters(new Set())}
+              className="px-2 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition-colors border"
+              style={themeFilters.size === 0 ? {
+                background: 'var(--color-primary)',
+                color: 'var(--color-on-primary)',
+                borderColor: 'var(--color-primary)',
+              } : {
+                background: 'transparent',
+                color: 'var(--color-text-muted)',
+                borderColor: 'var(--color-border)',
+              }}
+            >
+              Tous
+            </button>
+            {THEMES.map(t => {
+              const on = themeFilters.has(t.id)
+              return (
+                <button key={t.id} type="button" onClick={() => toggleTheme(t.id)}
+                  className="px-2 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition-colors border"
+                  style={on ? {
+                    background: t.color,
+                    color: '#fff',
+                    borderColor: t.color,
+                  } : {
+                    background: 'transparent',
+                    color: 'var(--color-text-muted)',
+                    borderColor: 'var(--color-border)',
+                  }}
+                >
+                  {t.label}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Timeline */}
@@ -940,6 +997,7 @@ async function addJournalEntryApi(suiviId: string, entry: {
   text: string
   icon: string | null
   theme_color: string | null
+  theme: AccompagnementTheme | null
   person_label: string | null
 }) {
   await fetch(`/api/suivis/${suiviId}/journal`, {
@@ -991,16 +1049,16 @@ const MOCK_ACCOMPAGNEMENTS: Record<string, AccompagnementItem[]> = {
 
 const MOCK_JOURNAL: Record<string, JournalEntry[]> = {
   'mock-2': [
-    { id: 'j1', suivi_id: 'mock-2', kind: 'CREATION', text: 'Ouverture du dossier · Famille B. · Maraude mixte Pia', icon: 'FileText', theme_color: null, person_label: null, agent: 'S. Martin', created_at: '2025-01-15T09:00:00.000Z' },
-    { id: 'j2', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · CPAM', icon: 'FileText', theme_color: '#DC2626', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:00:00.000Z' },
-    { id: 'j3', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · AME', icon: 'FileText', theme_color: '#DC2626', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:05:00.000Z' },
-    { id: 'j4', suivi_id: 'mock-2', kind: 'MESURE', text: 'Karim B. · Mesure engagée · Insertion › Orientation · MLJ', icon: 'FileText', theme_color: '#4F46E5', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-01-22T14:00:00.000Z' },
-    { id: 'j5', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Logement · ASLL › Projet · SIAO', icon: 'FileText', theme_color: '#7C3AED', person_label: 'Fatima B.', agent: 'L. Dupont', created_at: '2025-02-05T09:00:00.000Z' },
-    { id: 'j6', suivi_id: 'mock-2', kind: 'NOTE', text: 'Dossier préfecture constitué. Pièces déposées le 15/02. Récépissé de dépôt obtenu.', icon: null, theme_color: null, person_label: 'Karim B.', agent: 'L. Dupont', created_at: '2025-02-15T11:30:00.000Z' },
-    { id: 'j7', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → Terminée · Santé › AME\nAME obtenue pour les 3 enfants. Renouvellement à prévoir en janvier 2026.', icon: 'Check', theme_color: '#DC2626', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-02-28T14:00:00.000Z' },
-    { id: 'j8', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Insertion › MLJ\nAccompagnement vers formation soudure. RDV MLJ fixé au 25/03. Mobilisation bonne.', icon: 'Check', theme_color: '#4F46E5', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-03-01T09:00:00.000Z' },
-    { id: 'j9', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → En cours · Santé › CPAM\nCMU déposée le 12/02. En attente de confirmation CPAM. RDV de suivi prévu mi-mars.', icon: 'Check', theme_color: '#DC2626', person_label: 'Fatima B.', agent: 'L. Dupont', created_at: '2025-03-05T10:15:00.000Z' },
-    { id: 'j10', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Médiation › Préfecture\nDossier complet déposé le 15/02. Récépissé obtenu. Audition prévue courant avril 2025.', icon: 'Check', theme_color: '#D97706', person_label: 'Karim B.', agent: 'L. Dupont', created_at: '2025-03-10T09:30:00.000Z' },
+    { id: 'j1', suivi_id: 'mock-2', kind: 'CREATION', text: 'Ouverture du dossier · Famille B. · Maraude mixte Pia', icon: 'FileText', theme_color: null, theme: null, person_label: null, agent: 'S. Martin', created_at: '2025-01-15T09:00:00.000Z' },
+    { id: 'j2', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · CPAM', icon: 'FileText', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:00:00.000Z' },
+    { id: 'j3', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · AME', icon: 'FileText', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:05:00.000Z' },
+    { id: 'j4', suivi_id: 'mock-2', kind: 'MESURE', text: 'Karim B. · Mesure engagée · Insertion › Orientation · MLJ', icon: 'FileText', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-01-22T14:00:00.000Z' },
+    { id: 'j5', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Logement · ASLL › Projet · SIAO', icon: 'FileText', theme_color: '#7C3AED', theme: 'LOGEMENT', person_label: 'Fatima B.', agent: 'L. Dupont', created_at: '2025-02-05T09:00:00.000Z' },
+    { id: 'j6', suivi_id: 'mock-2', kind: 'NOTE', text: 'Dossier préfecture constitué. Pièces déposées le 15/02. Récépissé de dépôt obtenu.', icon: null, theme_color: null, theme: null, person_label: 'Karim B.', agent: 'L. Dupont', created_at: '2025-02-15T11:30:00.000Z' },
+    { id: 'j7', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → Terminée · Santé › AME\nAME obtenue pour les 3 enfants. Renouvellement à prévoir en janvier 2026.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-02-28T14:00:00.000Z' },
+    { id: 'j8', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Insertion › MLJ\nAccompagnement vers formation soudure. RDV MLJ fixé au 25/03. Mobilisation bonne.', icon: 'Check', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-03-01T09:00:00.000Z' },
+    { id: 'j9', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → En cours · Santé › CPAM\nCMU déposée le 12/02. En attente de confirmation CPAM. RDV de suivi prévu mi-mars.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'L. Dupont', created_at: '2025-03-05T10:15:00.000Z' },
+    { id: 'j10', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Médiation › Préfecture\nDossier complet déposé le 15/02. Récépissé obtenu. Audition prévue courant avril 2025.', icon: 'Check', theme_color: '#D97706', theme: 'MEDIATION', person_label: 'Karim B.', agent: 'L. Dupont', created_at: '2025-03-10T09:30:00.000Z' },
   ],
 }
 
