@@ -6,6 +6,8 @@ import type {
   UpdateSituationInitialeInput,
   UpdateSituationFinaleInput,
   UpdateSuiviPersonneInput,
+  CreateAccompagnementInput,
+  UpdateAccompagnementInput,
 } from '@/lib/schemas/suivi-maraude.schema'
 
 const suiviInclude = {
@@ -107,7 +109,6 @@ export async function upsertSituationInitiale(
       suivi_id: suiviId,
       mesures: data.mesures ?? [],
       situation_familiale: data.situation_familiale ?? null,
-      mesures_enfants: data.mesures_enfants ?? [],
       types_habitat: data.types_habitat ?? [],
       zones_stationnement: data.zones_stationnement ?? [],
       notes: data.notes ?? null,
@@ -117,7 +118,6 @@ export async function upsertSituationInitiale(
       ...(data.situation_familiale !== undefined && {
         situation_familiale: data.situation_familiale,
       }),
-      ...(data.mesures_enfants !== undefined && { mesures_enfants: data.mesures_enfants }),
       ...(data.types_habitat !== undefined && { types_habitat: data.types_habitat }),
       ...(data.zones_stationnement !== undefined && {
         zones_stationnement: data.zones_stationnement,
@@ -235,4 +235,72 @@ export async function removePersonne(suiviId: string, personId: string) {
   await prisma.suiviMaraudePersonne.delete({
     where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
   })
+}
+
+async function assertPersonneExists(suiviId: string, personId: string) {
+  const lien = await prisma.suiviMaraudePersonne.findUnique({
+    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
+    select: { suivi_id: true },
+  })
+  if (!lien) throw new AppError(404, 'Personne non trouvée dans ce suivi')
+}
+
+export async function listAccompagnement(suiviId: string, personId: string) {
+  await assertPersonneExists(suiviId, personId)
+  return prisma.suiviPersonneAccompagnement.findMany({
+    where: { suivi_id: suiviId, person_id: personId },
+    orderBy: { created_at: 'asc' },
+  })
+}
+
+export async function createAccompagnement(
+  suiviId: string,
+  personId: string,
+  data: CreateAccompagnementInput,
+) {
+  await assertPersonneExists(suiviId, personId)
+  return prisma.suiviPersonneAccompagnement.create({
+    data: {
+      suivi_id: suiviId,
+      person_id: personId,
+      theme: data.theme,
+      groupe: data.groupe,
+      mesure: data.mesure,
+      statut: data.statut ?? 'ENGAGEE',
+      note: data.note ?? null,
+    },
+  })
+}
+
+export async function updateAccompagnement(
+  suiviId: string,
+  personId: string,
+  accompagnementId: string,
+  data: UpdateAccompagnementInput,
+) {
+  await assertPersonneExists(suiviId, personId)
+  const item = await prisma.suiviPersonneAccompagnement.findFirst({
+    where: { id: accompagnementId, suivi_id: suiviId, person_id: personId },
+  })
+  if (!item) throw new AppError(404, 'Accompagnement non trouvé')
+  return prisma.suiviPersonneAccompagnement.update({
+    where: { id: accompagnementId },
+    data: {
+      ...(data.statut !== undefined && { statut: data.statut }),
+      ...(data.note !== undefined && { note: data.note }),
+    },
+  })
+}
+
+export async function deleteAccompagnement(
+  suiviId: string,
+  personId: string,
+  accompagnementId: string,
+) {
+  await assertPersonneExists(suiviId, personId)
+  const item = await prisma.suiviPersonneAccompagnement.findFirst({
+    where: { id: accompagnementId, suivi_id: suiviId, person_id: personId },
+  })
+  if (!item) throw new AppError(404, 'Accompagnement non trouvé')
+  await prisma.suiviPersonneAccompagnement.delete({ where: { id: accompagnementId } })
 }

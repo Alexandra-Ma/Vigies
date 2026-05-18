@@ -107,7 +107,6 @@ export type {
   Origine,
   MesureType,
   SituationFamiliale,
-  MesureEnfant,
   HabitatInitial,
   ZoneStationnement,
   RessourceType,
