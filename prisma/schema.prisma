@@ -46,13 +46,6 @@ enum SituationFamiliale {
   COUPLE_AVEC_ENFANT
 }
 
-enum MesureEnfant {
-  PLACEMENT_EN_COURS
-  EDUCATIVE_EN_COURS
-  PLACEMENT_A_PREVOIR
-  EDUCATIVE_A_PREVOIR
-}
-
 enum HabitatInitial {
   LOGEMENT_PUBLIC
   LOGEMENT_ADOMA
@@ -223,6 +216,38 @@ enum LogementFinal {
 }
 
 // ──────────────────────────────────────────────────────────
+// Enums – Accompagnement social par personne
+// ──────────────────────────────────────────────────────────
+
+enum AccompagnementTheme {
+  SANTE
+  ENFANCE
+  LOGEMENT
+  MEDIATION
+  BUDGET
+  INSERTION
+}
+
+enum AccompagnementStatut {
+  ENGAGEE
+  EN_COURS
+  TERMINEE
+  ECHEC
+  SUSPENDUE
+}
+
+// ──────────────────────────────────────────────────────────
+// Enums – Journal de bord
+// ──────────────────────────────────────────────────────────
+
+enum JournalKind {
+  CREATION
+  MESURE
+  STATUS
+  NOTE
+}
+
+// ──────────────────────────────────────────────────────────
 // Enums – Actions sociales (conservés)
 // ──────────────────────────────────────────────────────────
 
@@ -272,6 +297,7 @@ model SuiviMaraude {
   personnes          SuiviMaraudePersonne[]
   situation_initiale SuiviMaraudeSituationInitiale?
   situation_finale   SuiviMaraudeSituationFinale?
+  journal            SuiviJournalEntry[]
 }
 
 model SuiviMaraudePersonne {
@@ -283,8 +309,9 @@ model SuiviMaraudePersonne {
   ressources  RessourceType[]
   created_at  DateTime    @default(now())
 
-  suivi  SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
-  person Person       @relation(fields: [person_id], references: [id])
+  suivi           SuiviMaraude                  @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+  person          Person                        @relation(fields: [person_id], references: [id])
+  accompagnements SuiviPersonneAccompagnement[]
 
   @@id([suivi_id, person_id])
 }
@@ -294,7 +321,6 @@ model SuiviMaraudeSituationInitiale {
   suivi_id            String              @unique
   mesures             MesureType[]
   situation_familiale SituationFamiliale?
-  mesures_enfants     MesureEnfant[]
   types_habitat       HabitatInitial[]
   zones_stationnement ZoneStationnement[]
   notes               String?
@@ -323,6 +349,35 @@ model SuiviMaraudeSituationFinale {
   notes                     String?
 
   suivi SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+}
+
+model SuiviJournalEntry {
+  id           String      @id @default(uuid())
+  suivi_id     String
+  kind         JournalKind
+  text         String
+  icon         String?
+  theme_color  String?
+  person_label String?
+  agent        String      @default("?")
+  created_at   DateTime    @default(now())
+
+  suivi SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+}
+
+model SuiviPersonneAccompagnement {
+  id         String               @id @default(uuid())
+  suivi_id   String
+  person_id  String
+  theme      AccompagnementTheme
+  groupe     String
+  mesure     String
+  statut     AccompagnementStatut @default(ENGAGEE)
+  note       String?
+  created_at DateTime             @default(now())
+  updated_at DateTime             @updatedAt
+
+  personne SuiviMaraudePersonne @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
 }
 
 model Maraude {

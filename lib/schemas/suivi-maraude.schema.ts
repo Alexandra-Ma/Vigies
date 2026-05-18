@@ -6,7 +6,6 @@ import {
   RessourceType,
   MesureType,
   SituationFamiliale,
-  MesureEnfant,
   HabitatInitial,
   ZoneStationnement,
   AccesDroits,
@@ -21,6 +20,9 @@ import {
   InsertionOrientation,
   InsertionAide,
   LogementFinal,
+  AccompagnementTheme,
+  AccompagnementStatut,
+  JournalKind,
 } from '@prisma/client'
 
 const SuiviPersonneSchema = z.object({
@@ -46,7 +48,6 @@ export const UpdateSuiviMaraudeSchema = z.object({
 export const UpdateSituationInitialeSchema = z.object({
   mesures: z.array(z.nativeEnum(MesureType)).optional(),
   situation_familiale: z.nativeEnum(SituationFamiliale).nullable().optional(),
-  mesures_enfants: z.array(z.nativeEnum(MesureEnfant)).optional(),
   types_habitat: z.array(z.nativeEnum(HabitatInitial)).optional(),
   zones_stationnement: z.array(z.nativeEnum(ZoneStationnement)).optional(),
   notes: z.string().nullable().optional(),
@@ -78,8 +79,32 @@ export const UpdateSuiviPersonneSchema = z.object({
   ressources: z.array(z.nativeEnum(RessourceType)).optional(),
 })
 
+export const CreateJournalEntrySchema = z.object({
+  kind: z.nativeEnum(JournalKind),
+  text: z.string().min(1),
+  icon: z.string().optional(),
+  theme_color: z.string().optional(),
+  person_label: z.string().nullable().optional(),
+})
+
+export const CreateAccompagnementSchema = z.object({
+  theme: z.nativeEnum(AccompagnementTheme),
+  groupe: z.string().min(1),
+  mesure: z.string().min(1),
+  statut: z.nativeEnum(AccompagnementStatut).optional(),
+  note: z.string().nullable().optional(),
+})
+
+export const UpdateAccompagnementSchema = z.object({
+  statut: z.nativeEnum(AccompagnementStatut).optional(),
+  note: z.string().nullable().optional(),
+})
+
 export type CreateSuiviMaraudeInput = z.infer<typeof CreateSuiviMaraudeSchema>
 export type UpdateSuiviMaraudeInput = z.infer<typeof UpdateSuiviMaraudeSchema>
 export type UpdateSituationInitialeInput = z.infer<typeof UpdateSituationInitialeSchema>
 export type UpdateSituationFinaleInput = z.infer<typeof UpdateSituationFinaleSchema>
 export type UpdateSuiviPersonneInput = z.infer<typeof UpdateSuiviPersonneSchema>
+export type CreateJournalEntryInput = z.infer<typeof CreateJournalEntrySchema>
+export type CreateAccompagnementInput = z.infer<typeof CreateAccompagnementSchema>
+export type UpdateAccompagnementInput = z.infer<typeof UpdateAccompagnementSchema>

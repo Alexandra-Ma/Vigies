@@ -107,6 +107,31 @@ npm run tsc           # Vérifie les types (copie routes.d.ts avant tsc --noEmit
 
 > Le script synchronise `.next/types/routes.d.ts` → `.next/dev/types/routes.d.ts` avant chaque check pour éviter les erreurs du validator auto-généré hors serveur de dev.
 
+## Bonnes pratiques — appliquées systématiquement
+
+### DRY
+- Tout bloc de logique ou JSX dupliqué (≥ 2 occurrences) → fonction utilitaire, hook ou composant mutualisé
+- Constantes magiques (strings, nombres, couleurs) centralisées
+
+### Réutilisabilité
+- Les composants UI reçoivent leurs données via props — pas d'appels fetch ou accès Prisma dedans
+- Logique métier dans les services ou hooks, jamais dans les composants
+- Props affinées : passer uniquement les champs nécessaires, pas un objet entier
+
+### Scalabilité
+- Zéro `any` TypeScript — typer strictement, utiliser les types Prisma re-exportés depuis `lib/types.ts`
+- Pas de `fetch` direct dans les composants — passer par un service ou hook dédié
+- Gestion d'erreurs systématique sur chaque appel async
+- Schémas Zod comme source de vérité — ne pas dupliquer la validation déjà présente côté API
+
+### Mobile first
+- Classes Tailwind partent du plus petit breakpoint, puis `sm:` / `md:` / `lg:` en surcharge
+  - ✅ `flex-col sm:flex-row` — ❌ `flex-row sm:flex-col`
+- Touch targets : boutons et liens ≥ 44px (`min-h-11` ou `py-3`)
+- Pas de largeurs fixes en px sur des conteneurs (`w-full max-w-*` à la place)
+- Overflow horizontal interdit — ajouter `overflow-x-auto` sur les tableaux/grilles larges
+- Taille de texte minimum `text-sm` pour le contenu principal
+
 ## Conventions
 
 - Chaque route handler importe son service et son schéma, appelle `handleError()` pour les erreurs
