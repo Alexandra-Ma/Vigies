@@ -1,25 +1,62 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft, MapPin, Building2, Phone } from 'lucide-react'
-import { PERSONNES, HISTORIQUE } from '@/lib/data'
+import { ChevronLeft, MapPin, Building2 } from 'lucide-react'
+import { prisma } from '@/lib/prisma'
+import { PersonProfile } from './PersonProfile'
 import { Card, CardHeader, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
-import { Separator } from '@/components/ui/separator'
-import { Avatar } from '@/components/ui/Avatar'
+
+function formatDate(d: Date): string {
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+}
 
 export default async function PersonneDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const person = PERSONNES.find(p => p.id === id)
+
+  const person = await prisma.person.findUnique({
+    where: { id },
+    include: {
+      presences: {
+        include: { maraude: true },
+        orderBy: { created_at: 'desc' },
+        take: 50,
+      },
+      center_visits: {
+        orderBy: { visit_date: 'desc' },
+        take: 50,
+      },
+    },
+  })
+
   if (!person) notFound()
 
-  const history = HISTORIQUE[id] || []
+  type HistoEntry = {
+    key: string
+    type: 'maraude' | 'centre'
+    date: Date
+    zone: string | null
+    presta: string[]
+    notes: string | null
+  }
 
-  const profileRows = [
-    { label: 'Logement', value: person.logement },
-    { label: 'Situation familiale', value: person.situation },
-    { label: 'Ressources', value: person.ressources },
-    { label: 'Langue', value: person.langue },
-  ]
+  const history: HistoEntry[] = [
+    ...person.presences.map((p, i) => ({
+      key: `p-${i}`,
+      type: 'maraude' as const,
+      date: p.maraude?.date ?? p.created_at,
+      zone: p.location_specific ?? p.maraude?.zone ?? null,
+      presta: p.services_provided,
+      notes: p.observations ?? null,
+    })),
+    ...person.center_visits.map((v, i) => ({
+      key: `c-${i}`,
+      type: 'centre' as const,
+      date: v.visit_date,
+      zone: null,
+      presta: v.items_delivered,
+      notes: v.notes ?? null,
+    })),
+  ].sort((a, b) => b.date.getTime() - a.date.getTime())
 
   return (
     <>
@@ -28,46 +65,16 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
         Retour aux personnes
       </Link>
 
-      {/* Header card */}
-      <Card padding="none" className="mb-6">
-        <CardHeader>
-          <div className="flex items-start gap-3 sm:gap-4">
-            <Avatar name={person.alias} size="lg" />
-            <div className="flex-1 min-w-0">
-              <h1 className="text-[18px] sm:text-[22px] font-bold text-(--color-text) tracking-tight">{person.alias}</h1>
-              <p className="text-[13px] text-(--color-text-muted) mt-0.5">
-                {person.sexe} · {person.age} · {person.langue} · vu·e {person.lastSeen}
-              </p>
-              <p className="text-[13px] text-(--color-text-muted) mt-1.5 leading-relaxed">{person.desc}</p>
-              <div className="flex flex-wrap gap-1.5 mt-3">
-                {person.tags.map(tag => <Badge key={tag} variant="primary">{tag}</Badge>)}
-              </div>
-            </div>
-          </div>
-        </CardHeader>
-      </Card>
-
-      {/* Profil social */}
-      <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide mb-3">Profil social</p>
-      <Card padding="none" className="mb-6">
-        {profileRows.map(({ label, value }, i) => (
-          <div key={label}>
-            <div className="flex items-start gap-4 px-4 py-3.5">
-              <div className="flex-1">
-                <p className="text-[12px] text-(--color-text-muted) font-medium">{label}</p>
-                <p className="text-[14px] text-(--color-text) font-semibold mt-0.5">{value}</p>
-              </div>
-            </div>
-            {i < profileRows.length - 1 && <Separator />}
-          </div>
-        ))}
-        <Separator />
-        <div className="flex items-center gap-3 px-4 py-3.5">
-          <Phone size={16} className="text-(--color-primary) shrink-0" />
-          <p className="flex-1 text-[14px] text-(--color-text) font-semibold">Référent·e suivi</p>
-          <p className="text-[13px] text-(--color-text-muted)">Léna M.</p>
-        </div>
-      </Card>
+      <PersonProfile person={{
+        id: person.id,
+        alias: person.alias,
+        first_name: person.first_name,
+        last_name: person.last_name,
+        description: person.description,
+        phone: person.phone,
+        email: person.email,
+        sexe: person.sexe as 'H' | 'F' | null,
+      }} />
 
       {/* Historique */}
       <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide mb-3">
@@ -78,8 +85,8 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
         <p className="text-sm text-(--color-text-muted) text-center py-10">Pas encore d&apos;historique.</p>
       ) : (
         <div className="space-y-3">
-          {history.map((h, i) => (
-            <Card key={i} padding="none">
+          {history.map(h => (
+            <Card key={h.key} padding="none">
               <CardHeader>
                 <div className="flex items-center gap-3">
                   <div
@@ -93,22 +100,28 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
                   </div>
                   <div className="flex-1">
                     <p className="text-[14px] font-semibold text-(--color-text)">
-                      {h.type === 'maraude' ? `Maraude · ${h.zone}` : 'Venue au centre'}
+                      {h.type === 'maraude'
+                        ? h.zone ? `Maraude · ${h.zone}` : 'Maraude'
+                        : 'Venue au centre'}
                     </p>
-                    <p className="text-[12px] text-(--color-text-muted) mt-0.5">{h.date}</p>
+                    <p className="text-[12px] text-(--color-text-muted) mt-0.5">{formatDate(h.date)}</p>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-1.5">
-                  {h.presta.map(p => <Badge key={p}>{p}</Badge>)}
-                </div>
-                {h.notes && (
-                  <p className="mt-2.5 text-[13px] text-(--color-text-muted) italic pl-2.5 border-l-2 border-(--color-border)">
-                    « {h.notes} »
-                  </p>
-                )}
-              </CardContent>
+              {(h.presta.length > 0 || h.notes) && (
+                <CardContent>
+                  {h.presta.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {h.presta.map(p => <Badge key={p}>{p}</Badge>)}
+                    </div>
+                  )}
+                  {h.notes && (
+                    <p className="mt-2.5 text-[13px] text-(--color-text-muted) italic pl-2.5 border-l-2 border-(--color-border)">
+                      « {h.notes} »
+                    </p>
+                  )}
+                </CardContent>
+              )}
             </Card>
           ))}
         </div>

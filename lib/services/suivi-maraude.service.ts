@@ -3,17 +3,21 @@ import { AppError } from '@/lib/errors'
 import type {
   CreateSuiviMaraudeInput,
   UpdateSuiviMaraudeInput,
-  UpdateSituationInitialeInput,
-  UpdateSituationFinaleInput,
+  UpdatePersonneSituationInitialeInput,
+  UpdatePersonneSituationFinaleInput,
   UpdateSuiviPersonneInput,
   CreateAccompagnementInput,
   UpdateAccompagnementInput,
 } from '@/lib/schemas/suivi-maraude.schema'
 
 const suiviInclude = {
-  personnes: { include: { person: true } },
-  situation_initiale: true,
-  situation_finale: true,
+  personnes: {
+    include: {
+      person: true,
+      situation_initiale: { include: { logements: true } },
+      situation_finale: { include: { ressources: true } },
+    },
+  },
   maraude: true,
 }
 
@@ -39,6 +43,7 @@ export async function createSuivi(data: CreateSuiviMaraudeInput) {
     data: {
       ...(data.maraude_id ? { maraude: { connect: { id: data.maraude_id } } } : {}),
       date_debut: new Date(data.date_debut),
+      mesures: data.mesures ?? [],
       notes: data.notes,
       personnes: {
         create: data.personnes.map((p) => ({
@@ -92,51 +97,66 @@ export async function closeSuivi(id: string, data: UpdateSuiviMaraudeInput) {
       ...(data.date_sortie !== undefined && {
         date_sortie: data.date_sortie ? new Date(data.date_sortie) : null,
       }),
+      ...(data.mesures !== undefined && { mesures: data.mesures }),
       ...(data.notes !== undefined && { notes: data.notes }),
     },
     include: suiviInclude,
   })
 }
 
-export async function upsertSituationInitiale(
+// ── Situation initiale par personne ──────────────────────
+
+export async function upsertPersonneSituationInitiale(
   suiviId: string,
-  data: UpdateSituationInitialeInput,
+  personId: string,
+  data: UpdatePersonneSituationInitialeInput,
 ) {
-  await getSuivi(suiviId)
-  return prisma.suiviMaraudeSituationInitiale.upsert({
-    where: { suivi_id: suiviId },
+  await assertPersonneExists(suiviId, personId)
+
+  const logementConnect = (data.logement_ids ?? []).map((id) => ({ id }))
+
+  return prisma.suiviPersonneSituationInitiale.upsert({
+    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
     create: {
       suivi_id: suiviId,
-      mesures: data.mesures ?? [],
+      person_id: personId,
       situation_familiale: data.situation_familiale ?? null,
-      types_habitat: data.types_habitat ?? [],
       zones_stationnement: data.zones_stationnement ?? [],
       notes: data.notes ?? null,
+      logements: { connect: logementConnect },
     },
     update: {
-      ...(data.mesures !== undefined && { mesures: data.mesures }),
       ...(data.situation_familiale !== undefined && {
         situation_familiale: data.situation_familiale,
       }),
-      ...(data.types_habitat !== undefined && { types_habitat: data.types_habitat }),
       ...(data.zones_stationnement !== undefined && {
         zones_stationnement: data.zones_stationnement,
       }),
       ...(data.notes !== undefined && { notes: data.notes }),
+      ...(data.logement_ids !== undefined && {
+        logements: { set: logementConnect },
+      }),
     },
+    include: { logements: true },
   })
 }
 
-export async function upsertSituationFinale(
+// ── Situation finale par personne ─────────────────────────
+
+export async function upsertPersonneSituationFinale(
   suiviId: string,
-  data: UpdateSituationFinaleInput,
+  personId: string,
+  data: UpdatePersonneSituationFinaleInput,
 ) {
-  await getSuivi(suiviId)
-  return prisma.suiviMaraudeSituationFinale.upsert({
-    where: { suivi_id: suiviId },
+  await assertPersonneExists(suiviId, personId)
+
+  const ressourceConnect = (data.ressource_ids ?? []).map((id) => ({ id }))
+
+  return prisma.suiviPersonneSituationFinale.upsert({
+    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
     create: {
       suivi_id: suiviId,
-      ressources: data.ressources ?? [],
+      person_id: personId,
       sante_acces_droits: data.sante_acces_droits ?? [],
       sante_acces_soins: data.sante_acces_soins ?? [],
       sante_prevention: data.sante_prevention ?? [],
@@ -152,47 +172,33 @@ export async function upsertSituationFinale(
       insertion_aides: data.insertion_aides ?? [],
       situation_finale_logement: data.situation_finale_logement ?? null,
       notes: data.notes ?? null,
+      ressources: { connect: ressourceConnect },
     },
     update: {
-      ...(data.ressources !== undefined && { ressources: data.ressources }),
-      ...(data.sante_acces_droits !== undefined && {
-        sante_acces_droits: data.sante_acces_droits,
-      }),
-      ...(data.sante_acces_soins !== undefined && {
-        sante_acces_soins: data.sante_acces_soins,
-      }),
+      ...(data.sante_acces_droits !== undefined && { sante_acces_droits: data.sante_acces_droits }),
+      ...(data.sante_acces_soins !== undefined && { sante_acces_soins: data.sante_acces_soins }),
       ...(data.sante_prevention !== undefined && { sante_prevention: data.sante_prevention }),
-      ...(data.mesure_enfance_placement !== undefined && {
-        mesure_enfance_placement: data.mesure_enfance_placement,
-      }),
-      ...(data.mesure_enfance_educative !== undefined && {
-        mesure_enfance_educative: data.mesure_enfance_educative,
-      }),
-      ...(data.logement_asll_projet !== undefined && {
-        logement_asll_projet: data.logement_asll_projet,
-      }),
-      ...(data.logement_asll_acces !== undefined && {
-        logement_asll_acces: data.logement_asll_acces,
-      }),
-      ...(data.logement_asll_maintien !== undefined && {
-        logement_asll_maintien: data.logement_asll_maintien,
-      }),
+      ...(data.mesure_enfance_placement !== undefined && { mesure_enfance_placement: data.mesure_enfance_placement }),
+      ...(data.mesure_enfance_educative !== undefined && { mesure_enfance_educative: data.mesure_enfance_educative }),
+      ...(data.logement_asll_projet !== undefined && { logement_asll_projet: data.logement_asll_projet }),
+      ...(data.logement_asll_acces !== undefined && { logement_asll_acces: data.logement_asll_acces }),
+      ...(data.logement_asll_maintien !== undefined && { logement_asll_maintien: data.logement_asll_maintien }),
       ...(data.mediation_tiers !== undefined && { mediation_tiers: data.mediation_tiers }),
-      ...(data.mediation_finalite !== undefined && {
-        mediation_finalite: data.mediation_finalite,
-      }),
+      ...(data.mediation_finalite !== undefined && { mediation_finalite: data.mediation_finalite }),
       ...(data.budget_mesures !== undefined && { budget_mesures: data.budget_mesures }),
-      ...(data.insertion_orientation !== undefined && {
-        insertion_orientation: data.insertion_orientation,
-      }),
+      ...(data.insertion_orientation !== undefined && { insertion_orientation: data.insertion_orientation }),
       ...(data.insertion_aides !== undefined && { insertion_aides: data.insertion_aides }),
-      ...(data.situation_finale_logement !== undefined && {
-        situation_finale_logement: data.situation_finale_logement,
-      }),
+      ...(data.situation_finale_logement !== undefined && { situation_finale_logement: data.situation_finale_logement }),
       ...(data.notes !== undefined && { notes: data.notes }),
+      ...(data.ressource_ids !== undefined && {
+        ressources: { set: ressourceConnect },
+      }),
     },
+    include: { ressources: true },
   })
 }
+
+// ── Personne dans un suivi ────────────────────────────────
 
 export async function updatePersonne(
   suiviId: string,
@@ -236,6 +242,8 @@ export async function removePersonne(suiviId: string, personId: string) {
     where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
   })
 }
+
+// ── Accompagnement social ─────────────────────────────────
 
 async function assertPersonneExists(suiviId: string, personId: string) {
   const lien = await prisma.suiviMaraudePersonne.findUnique({

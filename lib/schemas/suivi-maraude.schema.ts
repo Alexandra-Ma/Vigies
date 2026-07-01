@@ -6,7 +6,6 @@ import {
   RessourceType,
   MesureType,
   SituationFamiliale,
-  HabitatInitial,
   ZoneStationnement,
   AccesDroits,
   AccesSoins,
@@ -36,25 +35,28 @@ const SuiviPersonneSchema = z.object({
 export const CreateSuiviMaraudeSchema = z.object({
   maraude_id: z.string().uuid().optional(),
   date_debut: z.string().datetime({ offset: true }),
+  mesures: z.array(z.nativeEnum(MesureType)).optional(),
   notes: z.string().optional(),
   personnes: z.array(SuiviPersonneSchema).min(1, 'Au moins une personne est requise'),
 })
 
 export const UpdateSuiviMaraudeSchema = z.object({
   date_sortie: z.string().datetime({ offset: true }).nullable().optional(),
+  mesures: z.array(z.nativeEnum(MesureType)).optional(),
   notes: z.string().optional(),
 })
 
-export const UpdateSituationInitialeSchema = z.object({
-  mesures: z.array(z.nativeEnum(MesureType)).optional(),
+// ── Situation par personne dans le suivi ─────────────────
+
+export const UpdatePersonneSituationInitialeSchema = z.object({
+  logement_ids: z.array(z.string().uuid()).optional(),
   situation_familiale: z.nativeEnum(SituationFamiliale).nullable().optional(),
-  types_habitat: z.array(z.nativeEnum(HabitatInitial)).optional(),
   zones_stationnement: z.array(z.nativeEnum(ZoneStationnement)).optional(),
   notes: z.string().nullable().optional(),
 })
 
-export const UpdateSituationFinaleSchema = z.object({
-  ressources: z.array(z.nativeEnum(RessourceType)).optional(),
+export const UpdatePersonneSituationFinaleSchema = z.object({
+  ressource_ids: z.array(z.string().uuid()).optional(),
   sante_acces_droits: z.array(z.nativeEnum(AccesDroits)).optional(),
   sante_acces_soins: z.array(z.nativeEnum(AccesSoins)).optional(),
   sante_prevention: z.array(z.nativeEnum(PreventionSante)).optional(),
@@ -72,12 +74,16 @@ export const UpdateSituationFinaleSchema = z.object({
   notes: z.string().nullable().optional(),
 })
 
+// ── Personne dans un suivi ────────────────────────────────
+
 export const UpdateSuiviPersonneSchema = z.object({
   sexe: z.nativeEnum(Sexe).nullable().optional(),
   tranche_age: z.nativeEnum(TrancheAge).nullable().optional(),
   origine: z.nativeEnum(Origine).nullable().optional(),
   ressources: z.array(z.nativeEnum(RessourceType)).optional(),
 })
+
+// ── Journal de bord ───────────────────────────────────────
 
 export const CreateJournalEntrySchema = z.object({
   kind: z.nativeEnum(JournalKind),
@@ -86,6 +92,8 @@ export const CreateJournalEntrySchema = z.object({
   theme_color: z.string().optional(),
   person_label: z.string().nullable().optional(),
 })
+
+// ── Accompagnement social ─────────────────────────────────
 
 export const CreateAccompagnementSchema = z.object({
   theme: z.nativeEnum(AccompagnementTheme),
@@ -100,10 +108,12 @@ export const UpdateAccompagnementSchema = z.object({
   note: z.string().nullable().optional(),
 })
 
+// ── Types exportés ────────────────────────────────────────
+
 export type CreateSuiviMaraudeInput = z.infer<typeof CreateSuiviMaraudeSchema>
 export type UpdateSuiviMaraudeInput = z.infer<typeof UpdateSuiviMaraudeSchema>
-export type UpdateSituationInitialeInput = z.infer<typeof UpdateSituationInitialeSchema>
-export type UpdateSituationFinaleInput = z.infer<typeof UpdateSituationFinaleSchema>
+export type UpdatePersonneSituationInitialeInput = z.infer<typeof UpdatePersonneSituationInitialeSchema>
+export type UpdatePersonneSituationFinaleInput = z.infer<typeof UpdatePersonneSituationFinaleSchema>
 export type UpdateSuiviPersonneInput = z.infer<typeof UpdateSuiviPersonneSchema>
 export type CreateJournalEntryInput = z.infer<typeof CreateJournalEntrySchema>
 export type CreateAccompagnementInput = z.infer<typeof CreateAccompagnementSchema>

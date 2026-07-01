@@ -1,13 +1,12 @@
 'use client'
-import { useState, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   ChevronLeft, Search, Check, UserPlus,
   FileText, Droplets, Mail, Shirt, Utensils, Heart, Pill, Compass,
 } from 'lucide-react'
-import { PERSONNES, OBJETS_ACCUEIL } from '@/lib/data'
-import type { Personne } from '@/lib/types'
+import { OBJETS_ACCUEIL } from '@/lib/data'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 
@@ -16,35 +15,86 @@ const ICON_MAP: Record<string, React.ElementType> = {
   UserPlus,
 }
 
+
+type ApiPerson = {
+  id: string
+  alias: string | null
+  first_name: string | null
+  last_name: string | null
+  description: string | null
+}
+
+function personLabel(p: ApiPerson): string {
+  if (p.alias) return p.alias
+  const parts = [p.first_name, p.last_name].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : 'Inconnu·e'
+}
+
 export default function AjoutVenuePage() {
   const router = useRouter()
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<Personne | null>(null)
+  const [matches, setMatches] = useState<ApiPerson[]>([])
+  const [selected, setSelected] = useState<ApiPerson | null>(null)
   const [quickAlias, setQuickAlias] = useState('')
   const [quickSexe, setQuickSexe] = useState('')
   const [quickAge, setQuickAge] = useState('')
   const [quickDesc, setQuickDesc] = useState('')
   const [motif, setMotif] = useState<string[]>([])
   const [notes, setNotes] = useState('')
+  const [saving, setSaving] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  const matches = useMemo(() => {
-    if (!query.trim()) return []
-    const q = query.toLowerCase()
-    return PERSONNES.filter(p =>
-      p.alias.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q)
-    ).slice(0, 5)
+  useEffect(() => {
+    if (!query.trim()) { setMatches([]); return }
+    const t = setTimeout(() => {
+      fetch(`/api/persons/search?q=${encodeURIComponent(query)}`)
+        .then(r => r.json())
+        .then(data => setMatches(Array.isArray(data) ? data.slice(0, 5) : []))
+        .catch(() => setMatches([]))
+    }, 250)
+    return () => clearTimeout(t)
   }, [query])
 
   const toggleMotif = (id: string) =>
     setMotif(m => m.includes(id) ? m.filter(x => x !== id) : [...m, id])
 
-  const canSubmit = (selected || quickAlias || quickDesc) && motif.length > 0
+  const canSubmit = !!(selected || quickAlias || quickDesc) && motif.length > 0
 
-  const handleSubmit = () => {
-    if (!canSubmit) return
-    setSubmitted(true)
-    setTimeout(() => router.push('/accueil'), 1200)
+  const handleSubmit = async () => {
+    if (!canSubmit || saving) return
+    setSaving(true)
+    try {
+      const motifLabels = motif.map(id => OBJETS_ACCUEIL.find(o => o.id === id)?.label ?? id)
+      const body: Record<string, unknown> = {
+        request_object: motifLabels[0] ?? 'Accueil',
+        items_delivered: motifLabels,
+        staff_member: 'LM',
+        notes: notes || undefined,
+        visit_date: new Date().toISOString(),
+      }
+      if (selected) {
+        body.person_id = selected.id
+      } else {
+        const newPerson: Record<string, unknown> = {}
+        if (quickAlias) newPerson.alias = quickAlias
+        if (quickDesc) newPerson.description = quickDesc
+        if (quickSexe === 'F' || quickSexe === 'H') newPerson.sexe = quickSexe
+        if (!newPerson.alias && !newPerson.description) {
+          newPerson.description = `Passage centre — ${new Date().toLocaleDateString('fr-FR')}`
+        }
+        body.new_person = newPerson
+      }
+      const res = await fetch('/api/center-visits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw new Error()
+      setSubmitted(true)
+      setTimeout(() => router.push('/accueil'), 1200)
+    } catch {
+      setSaving(false)
+    }
   }
 
   if (submitted) {
@@ -89,11 +139,11 @@ export default function AjoutVenuePage() {
           {selected && (
             <div className="flex items-center gap-3 px-3 py-2.5 bg-(--color-primary-soft) rounded-xl mb-3">
               <div className="w-9 h-9 rounded-xl bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
-                {selected.alias.split(' ').map((w: string) => w[0]).join('').slice(0, 2)}
+                {personLabel(selected).split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-semibold text-(--color-text)">{selected.alias}</p>
-                <p className="text-[12px] text-(--color-text-muted) truncate">{selected.desc}</p>
+                <p className="text-[14px] font-semibold text-(--color-text)">{personLabel(selected)}</p>
+                {selected.description && <p className="text-[12px] text-(--color-text-muted) truncate">{selected.description}</p>}
               </div>
               <button onClick={() => { setSelected(null); setQuery('') }} className="text-[12px] font-semibold text-(--color-primary) cursor-pointer">
                 Changer
@@ -106,17 +156,16 @@ export default function AjoutVenuePage() {
               {matches.map(p => (
                 <div
                   key={p.id}
-                  onClick={() => { setSelected(p); setQuery(p.alias) }}
+                  onClick={() => { setSelected(p); setQuery(personLabel(p)) }}
                   className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-(--color-surface-alt) border-b last:border-0 border-(--color-border) transition-colors"
                 >
                   <div className="w-9 h-9 rounded-xl bg-(--color-primary-soft) text-(--color-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
-                    {p.alias.split(' ').map((w: string) => w[0]).join('').slice(0, 2)}
+                    {personLabel(p).split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[14px] font-semibold text-(--color-text)">{p.alias}</p>
-                    <p className="text-[12px] text-(--color-text-muted) truncate">{p.desc}</p>
+                    <p className="text-[14px] font-semibold text-(--color-text)">{personLabel(p)}</p>
+                    {p.description && <p className="text-[12px] text-(--color-text-muted) truncate">{p.description}</p>}
                   </div>
-                  <span className="text-[11px] text-(--color-text-faint) shrink-0">{p.lastSeen}</span>
                 </div>
               ))}
             </div>
@@ -144,7 +193,7 @@ export default function AjoutVenuePage() {
                     {['F', 'H', 'Autre', '?'].map(s => (
                       <button
                         key={s}
-                        onClick={() => setQuickSexe(s)}
+                        onClick={() => setQuickSexe(quickSexe === s ? '' : s)}
                         className="flex-1 h-11 rounded-xl border font-semibold text-[14px] transition-colors cursor-pointer"
                         style={{
                           borderColor: quickSexe === s ? 'var(--color-primary)' : 'var(--color-border)',
@@ -164,7 +213,7 @@ export default function AjoutVenuePage() {
                     {['0-6', '7-15', '16-24', '25-39', '40-59', '60+'].map(a => (
                       <button
                         key={a}
-                        onClick={() => setQuickAge(a)}
+                        onClick={() => setQuickAge(quickAge === a ? '' : a)}
                         className="h-11 rounded-xl border font-semibold text-[14px] transition-colors cursor-pointer tabular-nums"
                         style={{
                           borderColor: quickAge === a ? 'var(--color-primary)' : 'var(--color-border)',
@@ -243,12 +292,12 @@ export default function AjoutVenuePage() {
             variant="primary"
             size="lg"
             full
-            disabled={!canSubmit}
+            disabled={!canSubmit || saving}
             onClick={handleSubmit}
             icon={<Check size={18} strokeWidth={2.5} />}
             className="flex-2"
           >
-            Enregistrer la venue
+            {saving ? 'Enregistrement…' : 'Enregistrer la venue'}
           </Button>
         </div>
       </div>

@@ -1,14 +1,14 @@
 'use client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   ChevronLeft, MapPin, Plus, Check, ChevronDown,
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
-  Square, Users, Search, X, Pencil,
+  Square, Users, Search, X, Pencil, Loader,
 } from 'lucide-react'
-import { PERSONNES, PRESTATIONS, ZONES } from '@/lib/data'
-import type { Personne, Encounter } from '@/lib/types'
+import { PRESTATIONS, ZONES } from '@/lib/data'
+import type { Encounter } from '@/lib/types'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/Button'
@@ -34,6 +34,7 @@ const MESURE_LABELS: Record<string, string> = {
   EMR: 'EMR',
 }
 
+
 type Step = 'personnes' | 'suivi' | 'presta'
 
 interface PersonneDraft {
@@ -44,6 +45,20 @@ interface PersonneDraft {
   origine: string
   isNew: boolean
   existingId?: string
+}
+
+type ApiPerson = {
+  id: string
+  alias: string | null
+  first_name: string | null
+  last_name: string | null
+  description: string | null
+}
+
+function personApiLabel(p: ApiPerson): string {
+  if (p.alias) return p.alias
+  const parts = [p.first_name, p.last_name].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : 'Inconnu·e'
 }
 
 function initials(alias: string) {
@@ -95,22 +110,18 @@ function InteractionSheet({
   isEditing?: boolean
 }) {
   const [step, setStep] = useState<Step>('personnes')
-
-  // Step 1 — personnes
   const [personnes, setPersonnes] = useState<PersonneDraft[]>([])
   const [addingPerson, setAddingPerson] = useState(true)
   const [query, setQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<ApiPerson[]>([])
+  const [searching, setSearching] = useState(false)
   const [quickAlias, setQuickAlias] = useState('')
   const [quickSexe, setQuickSexe] = useState('')
   const [quickAge, setQuickAge] = useState('')
   const [quickOrigine, setQuickOrigine] = useState('')
-
-  // Step 2 — suivi
   const [mesureType, setMesureType] = useState('')
   const [situationFamiliale, setSituationFamiliale] = useState('')
   const [noteSuivi, setNoteSuivi] = useState('')
-
-  // Step 3 — presta
   const [presta, setPresta] = useState<string[]>([])
   const [notes, setNotes] = useState('')
   const [zone, setZone] = useState(ZONES[0])
@@ -120,7 +131,7 @@ function InteractionSheet({
       const t = setTimeout(() => {
         setStep('personnes')
         setPersonnes([]); setAddingPerson(true)
-        setQuery(''); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
+        setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
         setMesureType(''); setSituationFamiliale(''); setNoteSuivi('')
         setPresta([]); setNotes(''); setZone(ZONES[0])
       }, 350)
@@ -144,24 +155,30 @@ function InteractionSheet({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const matches = useMemo(() => {
-    if (!query.trim()) return []
-    const q = query.toLowerCase()
-    return PERSONNES.filter(p =>
-      p.alias.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q)
-    ).slice(0, 4)
+  useEffect(() => {
+    if (!query.trim()) { setSearchResults([]); return }
+    setSearching(true)
+    const t = setTimeout(() => {
+      fetch(`/api/persons/search?q=${encodeURIComponent(query)}`)
+        .then(r => r.json())
+        .then(data => setSearchResults(Array.isArray(data) ? data.slice(0, 5) : []))
+        .catch(() => setSearchResults([]))
+        .finally(() => setSearching(false))
+    }, 250)
+    return () => clearTimeout(t)
   }, [query])
 
   const resetAddForm = () => {
-    setQuery(''); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
+    setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
   }
 
-  const addFromSearch = (p: Personne) => {
+  const addFromSearch = (p: ApiPerson) => {
+    const label = personApiLabel(p)
     setPersonnes(prev => [...prev, {
       tempId: Math.random().toString(),
-      alias: p.alias,
-      sexe: p.sexe,
-      age: p.age,
+      alias: label,
+      sexe: '?',
+      age: '?',
       origine: '?',
       isNew: false,
       existingId: p.id,
@@ -173,7 +190,7 @@ function InteractionSheet({
   const addFromQuick = () => {
     setPersonnes(prev => [...prev, {
       tempId: Math.random().toString(),
-      alias: quickAlias || `Inconnu·e #${Math.floor(Math.random() * 99)}`,
+      alias: quickAlias || `Inconnu·e`,
       sexe: quickSexe || '?',
       age: quickAge || '?',
       origine: quickOrigine || '?',
@@ -241,7 +258,6 @@ function InteractionSheet({
           {/* ── ÉTAPE 1 : PERSONNES ────────────────────────────────── */}
           {step === 'personnes' && (
             <>
-              {/* Liste des personnes déjà ajoutées */}
               {personnes.length > 0 && (
                 <div className="space-y-2">
                   <Label size="xs">
@@ -288,7 +304,6 @@ function InteractionSheet({
                 </div>
               )}
 
-              {/* Formulaire d'ajout (collapsible après la 1re personne) */}
               {addingPerson ? (
                 <div className="space-y-3">
                   {personnes.length > 0 && (
@@ -303,26 +318,30 @@ function InteractionSheet({
                     </div>
                   )}
 
-                  <Input
-                    value={query}
-                    onChange={e => setQuery(e.target.value)}
-                    placeholder="Alias, description, surnom…"
-                    icon={<Search size={18} />}
-                  />
+                  <div className="relative">
+                    <Input
+                      value={query}
+                      onChange={e => setQuery(e.target.value)}
+                      placeholder="Alias, description, surnom…"
+                      icon={<Search size={18} />}
+                    />
+                    {searching && (
+                      <Loader size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-(--color-text-muted) animate-spin" />
+                    )}
+                  </div>
 
-                  {matches.length > 0 && (
+                  {searchResults.length > 0 && (
                     <div className="space-y-2">
-                      {matches.map(p => (
+                      {searchResults.map(p => (
                         <Card key={p.id} onClick={() => addFromSearch(p)} padding="sm">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-(--color-primary-soft) text-(--color-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
-                              {initials(p.alias)}
+                              {initials(personApiLabel(p))}
                             </div>
                             <div className="flex-1">
-                              <p className="text-[15px] font-semibold text-(--color-text)">{p.alias}</p>
-                              <p className="text-[12px] text-(--color-text-muted)">{p.desc}</p>
+                              <p className="text-[15px] font-semibold text-(--color-text)">{personApiLabel(p)}</p>
+                              {p.description && <p className="text-[12px] text-(--color-text-muted)">{p.description}</p>}
                             </div>
-                            <span className="text-[11px] text-(--color-text-faint)">{p.lastSeen}</span>
                           </div>
                         </Card>
                       ))}
@@ -405,7 +424,6 @@ function InteractionSheet({
           {/* ── ÉTAPE 2 : SUIVI ────────────────────────────────────── */}
           {step === 'suivi' && (
             <>
-              {/* Récap personnes */}
               <div className="flex flex-wrap gap-1.5">
                 {personnes.map(p => (
                   <span
@@ -480,7 +498,6 @@ function InteractionSheet({
           {/* ── ÉTAPE 3 : PRESTATIONS ──────────────────────────────── */}
           {step === 'presta' && (
             <>
-              {/* Récap personne(s) */}
               {personnes.length === 1 ? (
                 personnes[0].isNew ? (
                   <div className="flex items-center gap-2 px-3 py-2 bg-(--color-warning-soft) rounded-xl">
@@ -596,12 +613,55 @@ function InteractionSheet({
   )
 }
 
+async function saveEncounters(maraudeId: string, encounters: Encounter[]): Promise<void> {
+  for (const enc of encounters) {
+    for (const p of enc.personnes) {
+      let personId = p.existingId
+      if (!personId) {
+        const alias = p.alias && p.alias !== 'Inconnu·e' ? p.alias : undefined
+        const body: Record<string, unknown> = { alias }
+        if (p.sexe === 'F' || p.sexe === 'H') body.sexe = p.sexe
+        if (!alias) body.description = `Rencontré·e le ${new Date().toLocaleDateString('fr-FR')}`
+        const res = await fetch('/api/persons', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        if (!res.ok) continue
+        const created = await res.json()
+        personId = created.id
+      }
+      if (!personId) continue
+      await fetch('/api/presences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          maraude_id: maraudeId,
+          person_id: personId,
+          services_provided: enc.presta,
+          observations: enc.notes || undefined,
+          location_specific: enc.zone || undefined,
+        }),
+      })
+    }
+  }
+}
+
 export default function MaraudeEnCoursPage() {
   const router = useRouter()
   const elapsed = useElapsed()
   const [encounters, setEncounters] = useState<Encounter[]>([])
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [maraudeInfo, setMaraudeInfo] = useState<{ id: string; zone: string; agents: string[] } | null>(null)
+  const [terminating, setTerminating] = useState(false)
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('maraude_en_cours')
+      if (raw) setMaraudeInfo(JSON.parse(raw))
+    } catch {}
+  }, [])
 
   const totalPersonnes = encounters.reduce((sum, e) => sum + e.personnes.length, 0)
   const editingEncounter = editingId ? encounters.find(e => e.id === editingId) : undefined
@@ -626,6 +686,25 @@ export default function MaraudeEnCoursPage() {
     setSheetOpen(false)
   }
 
+  const handleTerminer = useCallback(async () => {
+    if (terminating) return
+    setTerminating(true)
+    try {
+      if (maraudeInfo?.id && encounters.length > 0) {
+        await saveEncounters(maraudeInfo.id, encounters)
+        await fetch(`/api/maraudes/${maraudeInfo.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ end_time: new Date().toISOString() }),
+        })
+      }
+      sessionStorage.removeItem('maraude_en_cours')
+      router.push('/maraudes')
+    } catch {
+      setTerminating(false)
+    }
+  }, [maraudeInfo, encounters, terminating, router])
+
   return (
     <div className="relative flex flex-col h-full">
       {/* Sticky header */}
@@ -636,7 +715,7 @@ export default function MaraudeEnCoursPage() {
           </Link>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 text-xs text-(--color-text-muted) font-medium">
-              <MapPin size={11} />Perpignan Est · en cours
+              <MapPin size={11} />{maraudeInfo?.zone ?? 'Maraude'} · en cours
             </div>
             <div className="flex items-baseline gap-4 mt-0.5">
               <span className="text-[22px] font-bold text-(--color-text) tabular-nums font-mono tracking-tight">{elapsed}</span>
@@ -651,10 +730,11 @@ export default function MaraudeEnCoursPage() {
           <Button
             variant="danger"
             size="sm"
-            icon={<Square size={13} fill="currentColor" />}
-            onClick={() => router.push('/')}
+            icon={terminating ? <Loader size={13} className="animate-spin" /> : <Square size={13} fill="currentColor" />}
+            onClick={handleTerminer}
+            disabled={terminating}
           >
-            Terminer
+            {terminating ? 'Enreg…' : 'Terminer'}
           </Button>
         </div>
       </div>
@@ -718,8 +798,8 @@ export default function MaraudeEnCoursPage() {
                     )}
                   </div>
                 </div>
-                <span className="text-[11px] font-semibold text-(--color-success) flex items-center gap-1">
-                  <Check size={12} />Local
+                <span className="text-[11px] font-semibold text-(--color-text-muted) flex items-center gap-1">
+                  En attente
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-3">

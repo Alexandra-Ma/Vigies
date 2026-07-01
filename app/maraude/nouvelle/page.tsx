@@ -11,12 +11,34 @@ export default function NouvelleMaraudePage() {
   const router = useRouter()
   const [zone, setZone] = useState('Perpignan Est')
   const [agents, setAgents] = useState(['LM'])
+  const [starting, setStarting] = useState(false)
 
   const toggleAgent = (a: string) =>
     setAgents(prev => prev.includes(a) ? prev.filter(x => x !== a) : [...prev, a])
 
-  const handleStart = () => {
-    router.push('/maraude/en-cours')
+  const handleStart = async () => {
+    if (agents.length === 0 || starting) return
+    setStarting(true)
+    try {
+      const now = new Date()
+      const date = now.toISOString().slice(0, 10)
+      const res = await fetch('/api/maraudes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date,
+          start_time: now.toISOString(),
+          zone,
+          team_members: agents,
+        }),
+      })
+      if (!res.ok) throw new Error('Erreur création maraude')
+      const maraude = await res.json()
+      sessionStorage.setItem('maraude_en_cours', JSON.stringify({ id: maraude.id, zone, agents }))
+      router.push('/maraude/en-cours')
+    } catch {
+      setStarting(false)
+    }
   }
 
   return (
@@ -115,9 +137,9 @@ export default function NouvelleMaraudePage() {
           full
           icon={<Play size={22} fill="currentColor" />}
           onClick={handleStart}
-          disabled={agents.length === 0}
+          disabled={agents.length === 0 || starting}
         >
-          DÉMARRER LA MARAUDE
+          {starting ? 'Démarrage…' : 'DÉMARRER LA MARAUDE'}
         </Button>
       </div>
     </>

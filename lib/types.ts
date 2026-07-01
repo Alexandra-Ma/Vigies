@@ -92,6 +92,7 @@ export interface StatsJour {
 // ─── Types DB (dérivés de Prisma) ──────────────────────────────────────────
 
 export type {
+  // Entités principales
   Person,
   Maraude,
   CenterVisit,
@@ -99,8 +100,21 @@ export type {
   SocialAction,
   SuiviMaraude,
   SuiviMaraudePersonne,
-  SuiviMaraudeSituationInitiale,
-  SuiviMaraudeSituationFinale,
+  SuiviPersonneSituationInitiale,
+  SuiviPersonneSituationFinale,
+  SuiviJournalEntry,
+  SuiviPersonneAccompagnement,
+  // Référentiels nouveaux
+  Utilisateur,
+  Logement,
+  RessourceFinanciere,
+  MesureTheme,
+  MesureCategorie,
+  Mesure,
+  MesureStatut,
+  PersonneSituation,
+  AuditLog,
+  // Enums existants
   ActionType,
   Sexe,
   TrancheAge,
@@ -122,9 +136,28 @@ export type {
   InsertionOrientation,
   InsertionAide,
   LogementFinal,
+  AccompagnementTheme,
+  AccompagnementStatut,
+  JournalKind,
+  // Enum nouveau
+  AuditAction,
 } from '@prisma/client'
 
-import type { Person, Maraude, CenterVisit, MaraudePresence, SuiviMaraude, SuiviMaraudePersonne, SuiviMaraudeSituationInitiale, SuiviMaraudeSituationFinale } from '@prisma/client'
+import type {
+  Person,
+  Maraude,
+  CenterVisit,
+  MaraudePresence,
+  SuiviMaraude,
+  SuiviMaraudePersonne,
+  SuiviPersonneSituationInitiale,
+  SuiviPersonneSituationFinale,
+  Logement,
+  RessourceFinanciere,
+  MesureTheme,
+  MesureCategorie,
+  Mesure,
+} from '@prisma/client'
 
 export type MaraudeWithPresences = Maraude & {
   presences: (MaraudePresence & { person: Person })[]
@@ -132,8 +165,24 @@ export type MaraudeWithPresences = Maraude & {
 
 export type CenterVisitWithPerson = CenterVisit & { person: Person }
 
+export type SuiviPersonneSituationInitialeComplet = SuiviPersonneSituationInitiale & {
+  logements: Logement[]
+}
+
+export type SuiviPersonneSituationFinaleComplet = SuiviPersonneSituationFinale & {
+  ressources: RessourceFinanciere[]
+}
+
+export type SuiviMaraudePersonneComplet = SuiviMaraudePersonne & {
+  person: Person
+  situation_initiale: SuiviPersonneSituationInitialeComplet | null
+  situation_finale: SuiviPersonneSituationFinaleComplet | null
+}
+
 export type SuiviMaraudeComplet = SuiviMaraude & {
-  personnes: (SuiviMaraudePersonne & { person: Person })[]
-  situation_initiale: SuiviMaraudeSituationInitiale | null
-  situation_finale: SuiviMaraudeSituationFinale | null
+  personnes: SuiviMaraudePersonneComplet[]
+}
+
+export type MesureWithCategorie = Mesure & {
+  categorie: MesureCategorie & { theme: MesureTheme }
 }

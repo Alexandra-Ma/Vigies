@@ -12,48 +12,6 @@ const MESURE_LABELS: Record<string, string> = {
   EMR: 'EMR',
 }
 
-const MOCK_SUIVIS: SuiviResume[] = [
-  {
-    id: 'mock-1',
-    date_debut: '2025-02-10T00:00:00.000Z',
-    date_sortie: null,
-    personnes: [
-      { person_id: 'p1', person: { id: 'p1', alias: 'Marco', first_name: null, last_name: null } },
-    ],
-    situation_initiale: { mesures: ['JEUNES_MARAUDE_MIXTE'] },
-  },
-  {
-    id: 'mock-2',
-    date_debut: '2025-01-15T00:00:00.000Z',
-    date_sortie: null,
-    personnes: [
-      { person_id: 'p2', person: { id: 'p2', alias: null, first_name: 'Fatima', last_name: 'B.' } },
-      { person_id: 'p3', person: { id: 'p3', alias: null, first_name: 'Karim', last_name: 'B.' } },
-    ],
-    situation_initiale: { mesures: ['FAMILLE_MARAUDE_MIXTE'] },
-  },
-  {
-    id: 'mock-3',
-    date_debut: '2024-11-03T00:00:00.000Z',
-    date_sortie: '2025-03-20T00:00:00.000Z',
-    personnes: [
-      { person_id: 'p4', person: { id: 'p4', alias: 'Luc', first_name: null, last_name: null } },
-    ],
-    situation_initiale: { mesures: ['EMR'] },
-  },
-  {
-    id: 'mock-4',
-    date_debut: '2025-04-01T00:00:00.000Z',
-    date_sortie: null,
-    personnes: [
-      { person_id: 'p5', person: { id: 'p5', alias: null, first_name: 'Amina', last_name: 'S.' } },
-      { person_id: 'p6', person: { id: 'p6', alias: null, first_name: 'Youssef', last_name: 'S.' } },
-      { person_id: 'p7', person: { id: 'p7', alias: null, first_name: 'Nora', last_name: 'S.' } },
-    ],
-    situation_initiale: null,
-  },
-]
-
 type PersonneResume = {
   person_id: string
   person: { id: string; alias: string | null; first_name: string | null; last_name: string | null }
@@ -63,8 +21,8 @@ type SuiviResume = {
   id: string
   date_debut: string
   date_sortie: string | null
+  mesures: string[]
   personnes: PersonneResume[]
-  situation_initiale: { mesures: string[] } | null
 }
 
 function personLabel(p: PersonneResume['person']): string {
@@ -92,8 +50,8 @@ export default function SuivisPage() {
     setLoading(true)
     fetch('/api/suivis')
       .then(r => r.json())
-      .then(data => setSuivis(Array.isArray(data) && data.length > 0 ? data : MOCK_SUIVIS))
-      .catch(() => setSuivis(MOCK_SUIVIS))
+      .then(data => setSuivis(Array.isArray(data) ? data : []))
+      .catch(() => setSuivis([]))
       .finally(() => setLoading(false))
   }, [])
 
@@ -218,9 +176,9 @@ export default function SuivisPage() {
                         )}
                       </div>
 
-                      {s.situation_initiale && s.situation_initiale.mesures.length > 0 && (
+                      {s.mesures && s.mesures.length > 0 && (
                         <div className="flex gap-1.5 flex-wrap mt-2">
-                          {s.situation_initiale.mesures.map(m => (
+                          {s.mesures.map(m => (
                             <Badge key={m} variant="primary">
                               {MESURE_LABELS[m] ?? m}
                             </Badge>

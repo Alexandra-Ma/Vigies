@@ -10,6 +10,7 @@
     "db:migrate": "source ~/.nvm/nvm.sh && nvm run 20 prisma migrate dev",
     "db:studio": "source ~/.nvm/nvm.sh && nvm run 20 prisma studio",
     "db:push": "source ~/.nvm/nvm.sh && nvm run 20 prisma db push",
+    "db:seed": "source ~/.nvm/nvm.sh && nvm run 20 prisma db seed",
     "tsc": "cp .next/types/routes.d.ts .next/dev/types/routes.d.ts 2>/dev/null; tsc --noEmit"
   },
   "dependencies": {
@@ -35,6 +36,9 @@
     "@types/react-dom": "^19",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "prisma": {
+    "seed": "npx tsx prisma/seed.ts"
   },
   "overrides": {
     "zeptomatch": "1.1.4"

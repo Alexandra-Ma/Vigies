@@ -29,12 +29,6 @@ const SITUATION_FAMILIALE_LABELS: Record<string, string> = {
   COUPLE_SANS_ENFANT: 'Couple sans enfant',
   COUPLE_AVEC_ENFANT: 'Couple avec enfant(s)',
 }
-const HABITAT_LABELS: Record<string, string> = {
-  LOGEMENT_PUBLIC: 'Logement public', LOGEMENT_ADOMA: 'ADOMA',
-  LOGEMENT_PRIVE: 'Logement privé', HEBERGEMENT_TIERS: 'Hébergement tiers',
-  URGENCE: 'Urgence', CHRS: 'CHRS', CARAVANE: 'Caravane',
-  SQUAT: 'Squat', TENTE: 'Tente', BIDONVILLE: 'Bidonville', RUE: 'Rue',
-}
 const ZONE_LABELS: Record<string, string> = {
   PERPIGNAN: 'Perpignan', PIA: 'Pia', RIVESALTES: 'Rivesaltes',
   BOMPAS: 'Bompas', CABESTANY: 'Cabestany', ARGELES_SUR_MER: 'Argelès-sur-Mer',
@@ -42,12 +36,6 @@ const ZONE_LABELS: Record<string, string> = {
   ELNE: 'Elne', ILLE_SUR_TET: 'Ille-sur-Têt', LE_SOLER: 'Le Soler',
   SALSES_LE_CHATEAU: 'Salses-le-Château', SAINT_LAURENT_SALANQUE: 'Saint-Laurent-de-la-Salanque',
   HORS_DEPARTEMENT: 'Hors département',
-}
-const RESSOURCE_LABELS: Record<string, string> = {
-  SANS_RESSOURCES: 'Sans ressources', RSA_SOCLE: 'RSA socle',
-  RSA_ACTIVITE: 'RSA activité', RSA_MAJORE: 'RSA majoré',
-  AAH: 'AAH', POLE_EMPLOI: 'Pôle Emploi', GARANTIE_JEUNE: 'Garantie jeune',
-  FORMATION_TRAVAIL: 'Formation / Travail', RETRAITE: 'Retraite',
 }
 const TRANCHE_AGE_LABELS: Record<string, string> = {
   AGE_0_6: '0–6 ans', AGE_7_15: '7–15 ans', AGE_16_24: '16–24 ans',
@@ -63,6 +51,13 @@ const LOGEMENT_FINAL_LABELS: Record<string, string> = {
   HEBERGEMENT_TIERS: 'Hébergement tiers', MAISON_RELAIS: 'Maison relais',
   LHSS: 'LHSS', RUE: 'Rue', CHRS: 'CHRS', CARAVANE: 'Caravane',
   SQUAT: 'Squat', BIDONVILLE: 'Bidonville',
+}
+// Legacy enum labels (still used for personne.ressources — RessourceType enum)
+const RESSOURCE_TYPE_LABELS: Record<string, string> = {
+  SANS_RESSOURCES: 'Sans ressources', RSA_SOCLE: 'RSA socle',
+  RSA_ACTIVITE: 'RSA activité', RSA_MAJORE: 'RSA majoré',
+  AAH: 'AAH', POLE_EMPLOI: 'Pôle Emploi', GARANTIE_JEUNE: 'Garantie jeune',
+  FORMATION_TRAVAIL: 'Formation / Travail', RETRAITE: 'Retraite',
 }
 
 // ── Référentiel mesures d'accompagnement ─────────────────────
@@ -136,32 +131,36 @@ const JOURNAL_KIND_FILTERS = [
 
 // ── Types ─────────────────────────────────────────────────────
 
-type SuiviComplet = {
-  id: string
-  date_debut: string
-  date_sortie: string | null
-  notes: string | null
-  personnes: Array<{
-    person_id: string
-    sexe: string | null
-    tranche_age: string | null
-    origine: string | null
-    ressources: string[]
-    notes_accompagnement: string | null
-    person: { id: string; alias: string | null; first_name: string | null; last_name: string | null }
-  }>
+type ReferentielItem = { id: string; label: string }
+
+type SuiviPersonne = {
+  person_id: string
+  sexe: string | null
+  tranche_age: string | null
+  origine: string | null
+  ressources: string[]
+  notes_accompagnement: string | null
+  person: { id: string; alias: string | null; first_name: string | null; last_name: string | null }
   situation_initiale: {
-    mesures: string[]
+    logements: ReferentielItem[]
     situation_familiale: string | null
-    types_habitat: string[]
     zones_stationnement: string[]
     notes: string | null
   } | null
   situation_finale: {
-    ressources: string[]
+    ressources: ReferentielItem[]
     situation_finale_logement: string | null
     notes: string | null
   } | null
+}
+
+type SuiviComplet = {
+  id: string
+  date_debut: string
+  date_sortie: string | null
+  mesures: string[]
+  notes: string | null
+  personnes: SuiviPersonne[]
 }
 
 type AccompagnementItem = {
@@ -192,7 +191,7 @@ type JournalEntry = {
 
 // ── Utilitaires ───────────────────────────────────────────────
 
-function personLabel(p: SuiviComplet['personnes'][0]['person']): string {
+function personLabel(p: SuiviPersonne['person']): string {
   if (p.alias) return p.alias
   const parts = [p.first_name, p.last_name].filter(Boolean)
   return parts.length > 0 ? parts.join(' ') : 'Inconnu·e'
@@ -273,40 +272,6 @@ function RadioGrid({ options, value, onChange, cols = 2 }: {
   )
 }
 
-function Volet({ title, count, defaultOpen = false, children }: {
-  title: string; count: number; defaultOpen?: boolean; children: React.ReactNode
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div className="border border-(--color-border) rounded-2xl overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-4 py-3.5 cursor-pointer transition-colors hover:bg-(--color-surface-alt)"
-        style={{ background: open ? 'var(--color-surface-alt)' : 'var(--color-surface)' }}
-      >
-        <div className="flex items-center gap-2.5">
-          <span className="text-[14px] font-bold text-(--color-text)">{title}</span>
-          {count > 0 && (
-            <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold"
-              style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}>
-              {count}
-            </span>
-          )}
-        </div>
-        <ChevronDown size={16} className="text-(--color-text-muted) transition-transform shrink-0"
-          style={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }} />
-      </button>
-      {open && (
-        <div className="px-4 pb-4 pt-3 border-t border-(--color-border) space-y-3">
-          {children}
-        </div>
-      )}
-    </div>
-  )
-}
-
-
 function SectionHeader({ children }: { children: React.ReactNode }) {
   return (
     <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-widest px-1 mb-2">
@@ -347,8 +312,6 @@ function SectionCollapsible({ title, summary, defaultOpen = true, children }: {
     </div>
   )
 }
-
-// ── Collapsible sub-section (Identité / Accompagnement) ───────
 
 function CollapsibleBlock({ title, summary, badge, defaultOpen = false, children }: {
   title: string
@@ -445,7 +408,6 @@ function AccompagnementMatrix({ personId, accompagnements, onEngage, onClickActi
 
   return (
     <div>
-      {/* Tabs thèmes */}
       <div className="flex flex-wrap gap-1.5 mb-3">
         {THEMES.map(t => {
           const on = activeTheme === t.id
@@ -475,7 +437,6 @@ function AccompagnementMatrix({ personId, accompagnements, onEngage, onClickActi
         })}
       </div>
 
-      {/* Groupes du thème actif */}
       <div className="space-y-3">
         {theme.groups.map((g, gi) => (
           <div key={g.id}>
@@ -522,7 +483,6 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
     <div className="fixed inset-0 z-50 flex">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative ml-auto w-full max-w-sm sm:max-w-md h-full bg-(--color-surface) flex flex-col shadow-2xl">
-        {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-(--color-border)">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
             style={{ background: theme.color + '22', color: theme.color }}>
@@ -539,7 +499,6 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
           </button>
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           <div>
             <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-2">Statut</p>
@@ -563,7 +522,7 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
             </div>
           </div>
           <div>
-            <Label className="mb-1.5 block">Note d'accompagnement</Label>
+            <Label className="mb-1.5 block">Note d&apos;accompagnement</Label>
             <Textarea value={note} onChange={e => setNote(e.target.value)}
               placeholder="Précisions, démarches en cours, prochaine étape…" rows={4} />
           </div>
@@ -573,7 +532,6 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
           </div>
         </div>
 
-        {/* Footer */}
         <div className="flex gap-2 px-5 py-4 border-t border-(--color-border) bg-(--color-surface)">
           <Button variant="danger" size="sm" icon={<X size={14} />} onClick={onRemove}>Retirer</Button>
           <div className="flex-1" />
@@ -588,20 +546,49 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
 
 // ── PersonneOnglet ─────────────────────────────────────────────
 
-function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
-  p: SuiviComplet['personnes'][0]
+function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
+  p: SuiviPersonne
   suiviId: string
+  isMock: boolean
+  logements: ReferentielItem[]
+  ressources: ReferentielItem[]
   accompagnements: AccompagnementItem[]
   onAccompagnementAdd: (item: AccompagnementItem) => void
   onAccompagnementUpdate: (id: string, data: Partial<AccompagnementItem>) => void
   onAccompagnementRemove: (id: string) => void
   onJournalAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => void
 }) {
+  // Identité
   const [sexe, setSexe] = useState<string | null>(p.sexe)
   const [tranche, setTranche] = useState<string | null>(p.tranche_age)
   const [origine, setOrigine] = useState<string | null>(p.origine)
-  const [ressources, setRessources] = useState<string[]>(p.ressources)
+  const [ressourcesType, setRessourcesType] = useState<string[]>(p.ressources)
   const [saving, setSaving] = useState(false)
+
+  // Situation initiale par personne
+  const [initLogementIds, setInitLogementIds] = useState<string[]>(
+    p.situation_initiale?.logements.map(l => l.id) ?? []
+  )
+  const [initSituFam, setInitSituFam] = useState<string | null>(
+    p.situation_initiale?.situation_familiale ?? null
+  )
+  const [initZones, setInitZones] = useState<string[]>(
+    p.situation_initiale?.zones_stationnement ?? []
+  )
+  const [initNotes, setInitNotes] = useState(p.situation_initiale?.notes ?? '')
+  const [savingInit, setSavingInit] = useState(false)
+
+  // Situation finale par personne
+  const [finLogement, setFinLogement] = useState<string | null>(
+    p.situation_finale?.situation_finale_logement ?? null
+  )
+  const [finRessourceIds, setFinRessourceIds] = useState<string[]>(
+    p.situation_finale?.ressources.map(r => r.id) ?? []
+  )
+  const [finNotes, setFinNotes] = useState(p.situation_finale?.notes ?? '')
+  const [savingFin, setSavingFin] = useState(false)
+  const [finDirty, setFinDirty] = useState(false)
+
   const [popoverItem, setPopoverItem] = useState<AccompagnementItem | null>(null)
   const [notesAccomp, setNotesAccomp] = useState(p.notes_accompagnement ?? '')
 
@@ -612,8 +599,28 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
     origine ? ORIGINE_LABELS[origine] : null,
   ].filter(Boolean).join(' · ')
 
+  const initSummary = [
+    initSituFam ? SITUATION_FAMILIALE_LABELS[initSituFam] : null,
+    initLogementIds.length > 0 ? `${initLogementIds.length} logement(s)` : null,
+    initZones.length > 0 ? initZones.map(z => ZONE_LABELS[z]).filter(Boolean).join(', ') : null,
+  ].filter(Boolean).join(' · ') || 'Non renseignée'
+
+  const finSummary = [
+    finLogement ? LOGEMENT_FINAL_LABELS[finLogement] : null,
+    finRessourceIds.length > 0 ? `${finRessourceIds.length} ressource(s)` : null,
+  ].filter(Boolean).join(' · ') || 'Non renseignée'
+
   const personAccompagnements = accompagnements.filter(a => a.person_id === p.person_id)
   const countAccompagnements = personAccompagnements.length
+
+  const logementOptions = useMemo(
+    () => Object.fromEntries(logements.map(l => [l.id, l.label])),
+    [logements]
+  )
+  const ressourceOptions = useMemo(
+    () => Object.fromEntries(ressources.map(r => [r.id, r.label])),
+    [ressources]
+  )
 
   const handleSaveIdentite = async () => {
     setSaving(true)
@@ -621,12 +628,10 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
       await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sexe, tranche_age: tranche, origine, ressources }),
+        body: JSON.stringify({ sexe, tranche_age: tranche, origine, ressources: ressourcesType }),
       })
     } finally { setSaving(false) }
   }
-
-  const isMock = suiviId.startsWith('mock-')
 
   const handleSaveNotes = async () => {
     if (!isMock) {
@@ -636,6 +641,40 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
         body: JSON.stringify({ notes_accompagnement: notesAccomp || null }),
       })
     }
+  }
+
+  const handleSaveInitiale = async () => {
+    if (isMock) return
+    setSavingInit(true)
+    try {
+      await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}/situation-initiale`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          logement_ids: initLogementIds,
+          situation_familiale: initSituFam,
+          zones_stationnement: initZones,
+          notes: initNotes || null,
+        }),
+      })
+    } finally { setSavingInit(false) }
+  }
+
+  const handleSaveFinale = async () => {
+    if (isMock) { setFinDirty(false); return }
+    setSavingFin(true)
+    try {
+      await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}/situation-finale`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ressource_ids: finRessourceIds,
+          situation_finale_logement: finLogement,
+          notes: finNotes || null,
+        }),
+      })
+      setFinDirty(false)
+    } finally { setSavingFin(false) }
   }
 
   const handleEngage = async (theme: AccompagnementTheme, groupe: string, mesure: string) => {
@@ -745,11 +784,42 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
             <RadioGrid options={ORIGINE_LABELS} value={origine} onChange={setOrigine} cols={2} />
           </div>
           <div>
-            <Label className="mb-1.5 block">Ressources</Label>
-            <MultiGrid options={RESSOURCE_LABELS} value={ressources} onChange={setRessources} cols={2} />
+            <Label className="mb-1.5 block">Ressources (type)</Label>
+            <MultiGrid options={RESSOURCE_TYPE_LABELS} value={ressourcesType} onChange={setRessourcesType} cols={2} />
           </div>
           <Button size="sm" icon={<Save size={14} />} onClick={handleSaveIdentite} disabled={saving}>
             {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </Button>
+        </div>
+      </CollapsibleBlock>
+
+      <CollapsibleBlock
+        title="Situation initiale"
+        summary={initSummary}
+        defaultOpen={!p.situation_initiale}
+      >
+        <div className="space-y-3">
+          <div>
+            <Label className="mb-1.5 block">Logement</Label>
+            {logements.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <MultiGrid options={logementOptions} value={initLogementIds} onChange={setInitLogementIds} cols={2} />
+            }
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Composition familiale</Label>
+            <RadioGrid options={SITUATION_FAMILIALE_LABELS} value={initSituFam} onChange={setInitSituFam} cols={2} />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Zones de stationnement</Label>
+            <MultiGrid options={ZONE_LABELS} value={initZones} onChange={setInitZones} cols={2} />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Note libre</Label>
+            <Textarea value={initNotes} onChange={e => setInitNotes(e.target.value)} placeholder="Contexte, observations…" rows={2} />
+          </div>
+          <Button size="sm" icon={<Save size={14} />} onClick={handleSaveInitiale} disabled={savingInit || isMock}>
+            {savingInit ? 'Enregistrement…' : 'Enregistrer'}
           </Button>
         </div>
       </CollapsibleBlock>
@@ -768,6 +838,35 @@ function PersonneOnglet({ p, suiviId, accompagnements, onAccompagnementAdd, onAc
           onEngage={handleEngage}
           onClickActive={setPopoverItem}
         />
+      </CollapsibleBlock>
+
+      <CollapsibleBlock
+        title="Situation finale"
+        summary={finSummary}
+        defaultOpen={false}
+      >
+        <div className="space-y-3">
+          <div>
+            <Label className="mb-1.5 block">Logement de sortie</Label>
+            <RadioGrid options={LOGEMENT_FINAL_LABELS} value={finLogement} onChange={v => { setFinLogement(v); setFinDirty(true) }} cols={2} />
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Ressources à la sortie</Label>
+            {ressources.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <MultiGrid options={ressourceOptions} value={finRessourceIds} onChange={v => { setFinRessourceIds(v); setFinDirty(true) }} cols={2} />
+            }
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Bilan de clôture</Label>
+            <Textarea value={finNotes} onChange={e => { setFinNotes(e.target.value); setFinDirty(true) }} placeholder="Synthèse du parcours, suite…" rows={2} />
+          </div>
+          {finDirty && (
+            <Button size="sm" icon={<Save size={14} />} onClick={handleSaveFinale} disabled={savingFin}>
+              {savingFin ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          )}
+        </div>
       </CollapsibleBlock>
 
       <div className="border border-(--color-border) rounded-xl mt-2 p-3 space-y-2">
@@ -836,7 +935,6 @@ function JournalBord({ entries, suiviId, onAdd }: {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Header */}
       <div className="px-4 py-3 border-b border-(--color-border) shrink-0">
         <div className="flex items-center gap-2 mb-2">
           <BookOpen size={15} className="text-(--color-primary)" />
@@ -898,7 +996,6 @@ function JournalBord({ entries, suiviId, onAdd }: {
         )}
       </div>
 
-      {/* Timeline */}
       <div className="flex-1 overflow-y-auto px-4 py-3">
         {grouped.length === 0 && (
           <p className="text-[13px] text-(--color-text-faint) text-center py-8">Aucune entrée.</p>
@@ -928,7 +1025,6 @@ function JournalBord({ entries, suiviId, onAdd }: {
         ))}
       </div>
 
-      {/* Ajout rapide */}
       <div className="px-3 py-2.5 border-t border-(--color-border) shrink-0">
         <div className="flex gap-2">
           <input
@@ -1011,39 +1107,50 @@ async function addJournalEntryApi(suiviId: string, entry: {
 
 const MOCK_SUIVIS: Record<string, SuiviComplet> = {
   'mock-1': {
-    id: 'mock-1', date_debut: '2025-02-10T00:00:00.000Z', date_sortie: null, notes: null,
-    personnes: [{ person_id: 'p1', sexe: 'H', tranche_age: 'AGE_25_36', origine: 'HORS_UE', ressources: ['RSA_SOCLE'], notes_accompagnement: null, person: { id: 'p1', alias: 'Marco', first_name: null, last_name: null } }],
-    situation_initiale: { mesures: ['JEUNES_MARAUDE_MIXTE'], situation_familiale: 'PERSONNE_SEULE', types_habitat: ['RUE'], zones_stationnement: ['PERPIGNAN'], notes: null },
-    situation_finale: null,
+    id: 'mock-1', date_debut: '2025-02-10T00:00:00.000Z', date_sortie: null, mesures: ['JEUNES_MARAUDE_MIXTE'], notes: null,
+    personnes: [{
+      person_id: 'p1', sexe: 'H', tranche_age: 'AGE_25_36', origine: 'HORS_UE', ressources: ['RSA_SOCLE'], notes_accompagnement: null,
+      person: { id: 'p1', alias: 'Marco', first_name: null, last_name: null },
+      situation_initiale: { logements: [], situation_familiale: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
+      situation_finale: null,
+    }],
   },
   'mock-2': {
-    id: 'mock-2', date_debut: '2025-01-15T00:00:00.000Z', date_sortie: null,
-    notes: 'Famille roumaine présente sur le département depuis fin 2022. Couple avec 3 enfants (8, 12 et 15 ans), scolarisés à Pia. Présence régulière en maraude et au centre. Priorité : logement durable et accès aux droits. Point d\'attention : renouvellement titre de séjour Karim (expiration juin 2025).',
+    id: 'mock-2', date_debut: '2025-01-15T00:00:00.000Z', date_sortie: null, mesures: ['FAMILLE_MARAUDE_MIXTE'],
+    notes: 'Famille roumaine présente sur le département depuis fin 2022. Couple avec 3 enfants (8, 12 et 15 ans), scolarisés à Pia.',
     personnes: [
-      { person_id: 'p2', sexe: 'F', tranche_age: 'AGE_37_45', origine: 'HORS_UE', ressources: ['RSA_SOCLE'], notes_accompagnement: 'Très impliquée dans le suivi. Comprend bien le français à l\'oral. Accompagnements à coordonner avec le centre de santé de Pia.', person: { id: 'p2', alias: null, first_name: 'Fatima', last_name: 'B.' } },
-      { person_id: 'p3', sexe: 'H', tranche_age: 'AGE_37_45', origine: 'HORS_UE', ressources: [], notes_accompagnement: 'En recherche active d\'emploi. Bonne maîtrise du français. Motivation forte pour la formation soudure. Titre de séjour à surveiller (expiration juin 2025).', person: { id: 'p3', alias: null, first_name: 'Karim', last_name: 'B.' } },
+      {
+        person_id: 'p2', sexe: 'F', tranche_age: 'AGE_37_45', origine: 'HORS_UE', ressources: ['RSA_SOCLE'], notes_accompagnement: 'Très impliquée dans le suivi.',
+        person: { id: 'p2', alias: null, first_name: 'Fatima', last_name: 'B.' },
+        situation_initiale: { logements: [], situation_familiale: 'COUPLE_AVEC_ENFANT', zones_stationnement: ['PIA'], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
+        situation_finale: null,
+      },
+      {
+        person_id: 'p3', sexe: 'H', tranche_age: 'AGE_37_45', origine: 'HORS_UE', ressources: [], notes_accompagnement: 'En recherche active d\'emploi.',
+        person: { id: 'p3', alias: null, first_name: 'Karim', last_name: 'B.' },
+        situation_initiale: { logements: [], situation_familiale: null, zones_stationnement: ['PIA'], notes: null },
+        situation_finale: null,
+      },
     ],
-    situation_initiale: { mesures: ['FAMILLE_MARAUDE_MIXTE'], situation_familiale: 'COUPLE_AVEC_ENFANT', types_habitat: ['CARAVANE'], zones_stationnement: ['PIA'], notes: 'Caravane vétuste sur terrain privé toléré à Pia. Pas d\'eau courante, raccordement électrique informel. RSA partiel perçu. Aucune couverture santé au démarrage du suivi.' },
-    situation_finale: null,
   },
   'mock-3': {
-    id: 'mock-3', date_debut: '2024-11-03T00:00:00.000Z', date_sortie: '2025-03-20T00:00:00.000Z', notes: null,
-    personnes: [{ person_id: 'p4', sexe: 'H', tranche_age: 'AGE_46_59', origine: 'NATIONALITE_FRANCAISE', ressources: ['POLE_EMPLOI'], notes_accompagnement: null, person: { id: 'p4', alias: 'Luc', first_name: null, last_name: null } }],
-    situation_initiale: { mesures: ['EMR'], situation_familiale: 'PERSONNE_SEULE', types_habitat: ['SQUAT'], zones_stationnement: ['PERPIGNAN'], notes: null },
-    situation_finale: { ressources: ['POLE_EMPLOI'], situation_finale_logement: 'LOGEMENT_PRIVE', notes: null },
+    id: 'mock-3', date_debut: '2024-11-03T00:00:00.000Z', date_sortie: '2025-03-20T00:00:00.000Z', mesures: ['EMR'], notes: null,
+    personnes: [{
+      person_id: 'p4', sexe: 'H', tranche_age: 'AGE_46_59', origine: 'NATIONALITE_FRANCAISE', ressources: ['POLE_EMPLOI'], notes_accompagnement: null,
+      person: { id: 'p4', alias: 'Luc', first_name: null, last_name: null },
+      situation_initiale: { logements: [], situation_familiale: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
+      situation_finale: { ressources: [], situation_finale_logement: 'LOGEMENT_PRIVE', notes: null },
+    }],
   },
 }
 
 const MOCK_ACCOMPAGNEMENTS: Record<string, AccompagnementItem[]> = {
   'mock-2': [
-    { id: 'a1', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'acces-droits', mesure: 'CPAM', statut: 'EN_COURS', note: 'CMU déposée le 12/02/2025. En attente de confirmation CPAM. RDV de suivi prévu mi-mars.', created_at: '2025-01-20T10:00:00.000Z', updated_at: '2025-02-12T09:30:00.000Z' },
-    { id: 'a2', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'acces-droits', mesure: 'AME', statut: 'TERMINEE', note: 'AME obtenue pour les 3 enfants. Renouvellement à prévoir en janvier 2026.', created_at: '2025-01-20T10:05:00.000Z', updated_at: '2025-02-28T14:00:00.000Z' },
-    { id: 'a3', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'prevention', mesure: 'PMI', statut: 'ENGAGEE', note: null, created_at: '2025-02-03T11:00:00.000Z', updated_at: '2025-02-03T11:00:00.000Z' },
-    { id: 'a4', suivi_id: 'mock-2', person_id: 'p2', theme: 'LOGEMENT', groupe: 'asll-projet', mesure: 'SIAO', statut: 'EN_COURS', note: 'Demande SIAO déposée le 05/02/2025. Priorité famille nombreuse reconnue. Réponse attendue sous 6 semaines.', created_at: '2025-02-05T09:00:00.000Z', updated_at: '2025-02-10T10:00:00.000Z' },
-    { id: 'a5', suivi_id: 'mock-2', person_id: 'p2', theme: 'LOGEMENT', groupe: 'asll-projet', mesure: 'DALO', statut: 'ENGAGEE', note: null, created_at: '2025-02-05T09:10:00.000Z', updated_at: '2025-02-05T09:10:00.000Z' },
-    { id: 'a6', suivi_id: 'mock-2', person_id: 'p3', theme: 'INSERTION', groupe: 'orientation', mesure: 'MLJ', statut: 'EN_COURS', note: 'Accompagnement vers formation soudure. RDV MLJ fixé au 25/03/2025. Mobilisation bonne.', created_at: '2025-01-22T14:00:00.000Z', updated_at: '2025-03-01T09:00:00.000Z' },
-    { id: 'a7', suivi_id: 'mock-2', person_id: 'p3', theme: 'BUDGET', groupe: 'actions', mesure: 'Normalisation bancaire', statut: 'ENGAGEE', note: 'Compte bancaire à ouvrir. Documentation en cours (titre de séjour, justificatif domicile).', created_at: '2025-02-10T15:00:00.000Z', updated_at: '2025-02-10T15:00:00.000Z' },
-    { id: 'a8', suivi_id: 'mock-2', person_id: 'p3', theme: 'MEDIATION', groupe: 'tiers', mesure: 'Préfecture', statut: 'EN_COURS', note: 'Demande de régularisation en cours. Dossier complet déposé le 15/02. Audition prévue avril 2025.', created_at: '2025-02-15T11:00:00.000Z', updated_at: '2025-02-15T11:00:00.000Z' },
+    { id: 'a1', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'acces-droits', mesure: 'CPAM', statut: 'EN_COURS', note: 'CMU déposée le 12/02. En attente de confirmation.', created_at: '2025-01-20T10:00:00.000Z', updated_at: '2025-02-12T09:30:00.000Z' },
+    { id: 'a2', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'acces-droits', mesure: 'AME', statut: 'TERMINEE', note: 'AME obtenue pour les 3 enfants.', created_at: '2025-01-20T10:05:00.000Z', updated_at: '2025-02-28T14:00:00.000Z' },
+    { id: 'a3', suivi_id: 'mock-2', person_id: 'p2', theme: 'LOGEMENT', groupe: 'asll-projet', mesure: 'SIAO', statut: 'EN_COURS', note: 'Demande SIAO déposée le 05/02.', created_at: '2025-02-05T09:00:00.000Z', updated_at: '2025-02-10T10:00:00.000Z' },
+    { id: 'a4', suivi_id: 'mock-2', person_id: 'p3', theme: 'INSERTION', groupe: 'orientation', mesure: 'MLJ', statut: 'EN_COURS', note: 'Accompagnement vers formation soudure.', created_at: '2025-01-22T14:00:00.000Z', updated_at: '2025-03-01T09:00:00.000Z' },
+    { id: 'a5', suivi_id: 'mock-2', person_id: 'p3', theme: 'MEDIATION', groupe: 'tiers', mesure: 'Préfecture', statut: 'EN_COURS', note: 'Dossier déposé le 15/02. Audition prévue avril.', created_at: '2025-02-15T11:00:00.000Z', updated_at: '2025-02-15T11:00:00.000Z' },
   ],
 }
 
@@ -1051,14 +1158,8 @@ const MOCK_JOURNAL: Record<string, JournalEntry[]> = {
   'mock-2': [
     { id: 'j1', suivi_id: 'mock-2', kind: 'CREATION', text: 'Ouverture du dossier · Famille B. · Maraude mixte Pia', icon: 'FileText', theme_color: null, theme: null, person_label: null, agent: 'S. Martin', created_at: '2025-01-15T09:00:00.000Z' },
     { id: 'j2', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · CPAM', icon: 'FileText', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:00:00.000Z' },
-    { id: 'j3', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · AME', icon: 'FileText', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:05:00.000Z' },
-    { id: 'j4', suivi_id: 'mock-2', kind: 'MESURE', text: 'Karim B. · Mesure engagée · Insertion › Orientation · MLJ', icon: 'FileText', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-01-22T14:00:00.000Z' },
-    { id: 'j5', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Logement · ASLL › Projet · SIAO', icon: 'FileText', theme_color: '#7C3AED', theme: 'LOGEMENT', person_label: 'Fatima B.', agent: 'L. Dupont', created_at: '2025-02-05T09:00:00.000Z' },
-    { id: 'j6', suivi_id: 'mock-2', kind: 'NOTE', text: 'Dossier préfecture constitué. Pièces déposées le 15/02. Récépissé de dépôt obtenu.', icon: null, theme_color: null, theme: null, person_label: 'Karim B.', agent: 'L. Dupont', created_at: '2025-02-15T11:30:00.000Z' },
-    { id: 'j7', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → Terminée · Santé › AME\nAME obtenue pour les 3 enfants. Renouvellement à prévoir en janvier 2026.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-02-28T14:00:00.000Z' },
-    { id: 'j8', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Insertion › MLJ\nAccompagnement vers formation soudure. RDV MLJ fixé au 25/03. Mobilisation bonne.', icon: 'Check', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-03-01T09:00:00.000Z' },
-    { id: 'j9', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → En cours · Santé › CPAM\nCMU déposée le 12/02. En attente de confirmation CPAM. RDV de suivi prévu mi-mars.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'L. Dupont', created_at: '2025-03-05T10:15:00.000Z' },
-    { id: 'j10', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Médiation › Préfecture\nDossier complet déposé le 15/02. Récépissé obtenu. Audition prévue courant avril 2025.', icon: 'Check', theme_color: '#D97706', theme: 'MEDIATION', person_label: 'Karim B.', agent: 'L. Dupont', created_at: '2025-03-10T09:30:00.000Z' },
+    { id: 'j3', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → Terminée · Santé › AME\nAME obtenue pour les 3 enfants.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-02-28T14:00:00.000Z' },
+    { id: 'j4', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Insertion › MLJ\nAccompagnement vers formation soudure.', icon: 'Check', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-03-01T09:00:00.000Z' },
   ],
 }
 
@@ -1073,20 +1174,9 @@ export default function SuiviDetailPage() {
   const [clotureSaving, setClotureSaving] = useState(false)
   const [journalOpen, setJournalOpen] = useState(false)
 
-  // Situation initiale
-  const [initMesures, setInitMesures] = useState<string[]>([])
-  const [initSituFam, setInitSituFam] = useState<string | null>(null)
-  const [initHabitat, setInitHabitat] = useState<string[]>([])
-  const [initZones, setInitZones] = useState<string[]>([])
-  const [initNotes, setInitNotes] = useState('')
-  const [savingInit, setSavingInit] = useState(false)
-
-  // Situation finale (simplifiée)
-  const [finLogement, setFinLogement] = useState<string | null>(null)
-  const [finRessources, setFinRessources] = useState<string[]>([])
-  const [finNotes, setFinNotes] = useState('')
-  const [savingFin, setSavingFin] = useState(false)
-  const [finDirty, setFinDirty] = useState(false)
+  // Mesures du suivi (type de maraude)
+  const [suiviMesures, setSuiviMesures] = useState<string[]>([])
+  const [savingMesures, setSavingMesures] = useState(false)
 
   // Onglet personne actif
   const [activePersonIdx, setActivePersonIdx] = useState(0)
@@ -1096,6 +1186,25 @@ export default function SuiviDetailPage() {
 
   // Journal
   const [journal, setJournal] = useState<JournalEntry[]>([])
+
+  // Référentiels
+  const [logements, setLogements] = useState<ReferentielItem[]>([])
+  const [ressources, setRessources] = useState<ReferentielItem[]>([])
+
+  const isMock = id?.startsWith('mock-') ?? false
+
+  // Charger les référentiels au montage
+  useEffect(() => {
+    if (isMock) return
+    fetch('/api/referentiels/logements')
+      .then(r => r.ok ? r.json() : [])
+      .then(setLogements)
+      .catch(() => {})
+    fetch('/api/referentiels/ressources')
+      .then(r => r.ok ? r.json() : [])
+      .then(setRessources)
+      .catch(() => {})
+  }, [isMock])
 
   const fetchAccompagnements = useCallback(async (suiviData: SuiviComplet) => {
     if (suiviData.id.startsWith('mock-')) {
@@ -1124,20 +1233,8 @@ export default function SuiviDetailPage() {
       .then(async (data: SuiviComplet | null) => {
         if (!data?.personnes) { setLoading(false); return }
         setSuivi(data)
-        const si = data.situation_initiale
-        if (si) {
-          setInitMesures(si.mesures); setInitSituFam(si.situation_familiale)
-          setInitHabitat(si.types_habitat)
-          setInitZones(si.zones_stationnement); setInitNotes(si.notes ?? '')
-        }
-        const sf = data.situation_finale
-        if (sf) {
-          setFinLogement(sf.situation_finale_logement)
-          setFinRessources(sf.ressources)
-          setFinNotes(sf.notes ?? '')
-        }
+        setSuiviMesures(data.mesures ?? [])
         await fetchAccompagnements(data)
-        // Journal
         if (data.id.startsWith('mock-')) {
           setJournal(MOCK_JOURNAL[data.id] ?? [])
         } else {
@@ -1165,33 +1262,15 @@ export default function SuiviDetailPage() {
     } finally { setClotureSaving(false) }
   }
 
-  const handleSaveInitiale = async () => {
-    setSavingInit(true)
+  const handleSaveMesures = async () => {
+    if (isMock) return
+    setSavingMesures(true)
     try {
-      await fetch(`/api/suivis/${id}/situation-initiale`, {
+      await fetch(`/api/suivis/${id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mesures: initMesures, situation_familiale: initSituFam,
-          types_habitat: initHabitat,
-          zones_stationnement: initZones, notes: initNotes || null,
-        }),
+        body: JSON.stringify({ mesures: suiviMesures }),
       })
-    } finally { setSavingInit(false) }
-  }
-
-  const handleSaveFinale = async () => {
-    setSavingFin(true)
-    try {
-      await fetch(`/api/suivis/${id}/situation-finale`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          situation_finale_logement: finLogement,
-          ressources: finRessources,
-          notes: finNotes || null,
-        }),
-      })
-      setFinDirty(false)
-    } finally { setSavingFin(false) }
+    } finally { setSavingMesures(false) }
   }
 
   const handleJournalAdd = useCallback((entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => {
@@ -1205,16 +1284,10 @@ export default function SuiviDetailPage() {
     setJournal(prev => [...prev, newEntry])
   }, [id])
 
-    const contexteSummary = useMemo(() => {
-    const parts: string[] = [
-      ...initMesures.map(m => MESURE_LABELS[m]).filter(Boolean),
-      initSituFam ? SITUATION_FAMILIALE_LABELS[initSituFam] : null,
-      ...initHabitat.map(h => HABITAT_LABELS[h]).filter(Boolean),
-      ...initZones.map(z => ZONE_LABELS[z]).filter(Boolean),
-    ].filter(Boolean) as string[]
+  const contexteSummary = useMemo(() => {
+    const parts = suiviMesures.map(m => MESURE_LABELS[m]).filter(Boolean)
     return parts.length > 0 ? parts.join(' · ') : 'Non renseigné'
-  }, [initMesures, initSituFam, initHabitat, initZones])
-
+  }, [suiviMesures])
 
   if (loading) {
     return (
@@ -1241,7 +1314,6 @@ export default function SuiviDetailPage() {
   const nbJours = daysBetween(suivi.date_debut, suivi.date_sortie)
 
   const activeP = suivi.personnes[activePersonIdx] ?? suivi.personnes[0]
-
 
   return (
     <>
@@ -1281,31 +1353,15 @@ export default function SuiviDetailPage() {
         {/* Colonne gauche — formulaire */}
         <div className="lg:h-full lg:overflow-y-auto lg:px-6 px-0 pb-24 lg:pb-8 space-y-8">
 
-          {/* Contexte du suivi */}
+          {/* Contexte du suivi — type de maraude */}
           <section>
-            <SectionCollapsible title="Contexte du suivi" summary={contexteSummary} defaultOpen={!initSituFam && initMesures.length === 0}>
+            <SectionCollapsible title="Contexte du suivi" summary={contexteSummary} defaultOpen={suiviMesures.length === 0}>
               <div>
                 <Label className="mb-2 block">Type de maraude</Label>
-                <MultiGrid options={MESURE_LABELS} value={initMesures} onChange={setInitMesures} cols={2} />
+                <MultiGrid options={MESURE_LABELS} value={suiviMesures} onChange={setSuiviMesures} cols={2} />
               </div>
-              <div>
-                <Label className="mb-2 block">Composition familiale</Label>
-                <RadioGrid options={SITUATION_FAMILIALE_LABELS} value={initSituFam} onChange={setInitSituFam} cols={2} />
-              </div>
-              <div>
-                <Label className="mb-2 block">Habitat initial</Label>
-                <MultiGrid options={HABITAT_LABELS} value={initHabitat} onChange={setInitHabitat} cols={2} />
-              </div>
-              <div>
-                <Label className="mb-2 block">Zones de stationnement</Label>
-                <MultiGrid options={ZONE_LABELS} value={initZones} onChange={setInitZones} cols={2} />
-              </div>
-              <div className="space-y-2">
-                <Label className="block">Note libre</Label>
-                <Textarea value={initNotes} onChange={e => setInitNotes(e.target.value)} placeholder="Observations, contexte…" rows={3} />
-              </div>
-              <Button size="md" icon={<Save size={16} />} onClick={handleSaveInitiale} disabled={savingInit}>
-                {savingInit ? 'Enregistrement…' : 'Enregistrer'}
+              <Button size="md" icon={<Save size={16} />} onClick={handleSaveMesures} disabled={savingMesures || isMock}>
+                {savingMesures ? 'Enregistrement…' : 'Enregistrer'}
               </Button>
             </SectionCollapsible>
           </section>
@@ -1314,7 +1370,6 @@ export default function SuiviDetailPage() {
           <section>
             <SectionHeader>Personnes · {suivi.personnes.length}</SectionHeader>
 
-            {/* Tabs */}
             {suivi.personnes.length > 1 && (
               <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
                 {suivi.personnes.map((p, i) => {
@@ -1356,54 +1411,26 @@ export default function SuiviDetailPage() {
                 key={activeP.person_id}
                 p={activeP}
                 suiviId={suivi.id}
+                isMock={isMock}
+                logements={logements}
+                ressources={ressources}
                 accompagnements={accompagnements}
                 onAccompagnementAdd={item => setAccompagnements(prev => [...prev, item])}
-                onAccompagnementUpdate={(id, data) => setAccompagnements(prev => prev.map(a => a.id === id ? { ...a, ...data } : a))}
-                onAccompagnementRemove={id => setAccompagnements(prev => prev.filter(a => a.id !== id))}
+                onAccompagnementUpdate={(itemId, data) => setAccompagnements(prev => prev.map(a => a.id === itemId ? { ...a, ...data } : a))}
+                onAccompagnementRemove={itemId => setAccompagnements(prev => prev.filter(a => a.id !== itemId))}
                 onJournalAdd={handleJournalAdd}
               />
             )}
           </section>
 
-          {/* Situation finale — simplifiée */}
-          <section>
-            <SectionHeader>Situation finale</SectionHeader>
-            {!actif && (
-              <div className="mb-2 px-1">
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full"
-                  style={{ background: 'var(--color-surface-alt)', color: 'var(--color-text-muted)' }}>
-                  Suivi clos le {formatDate(suivi.date_sortie!)}
-                </span>
+          {/* Notes globales du suivi */}
+          {suivi.notes && (
+            <section>
+              <SectionHeader>Notes du suivi</SectionHeader>
+              <div className="px-4 py-3 rounded-2xl border border-(--color-border) bg-(--color-surface)">
+                <p className="text-[13px] text-(--color-text) leading-relaxed whitespace-pre-line">{suivi.notes}</p>
               </div>
-            )}
-            <div className="space-y-2">
-              <Volet title="Logement de sortie" count={finLogement ? 1 : 0}>
-                <RadioGrid options={LOGEMENT_FINAL_LABELS} value={finLogement} onChange={v => { setFinLogement(v); setFinDirty(true) }} cols={2} />
-              </Volet>
-              <Volet title="Ressources finales" count={finRessources.length}>
-                <MultiGrid options={RESSOURCE_LABELS} value={finRessources} onChange={v => { setFinRessources(v); setFinDirty(true) }} cols={2} />
-              </Volet>
-              <div className="px-1 pt-2 space-y-2">
-                <Label className="block">Bilan de clôture</Label>
-                <Textarea value={finNotes} onChange={e => { setFinNotes(e.target.value); setFinDirty(true) }} placeholder="Synthèse du parcours, points d'attention, suite…" rows={3} />
-              </div>
-            </div>
-          </section>
-
-          {/* Bouton flottant sticky — desktop uniquement */}
-          {finDirty && (
-            <div className="hidden lg:flex justify-end sticky bottom-4 pt-2">
-              <button
-                type="button"
-                onClick={handleSaveFinale}
-                disabled={savingFin}
-                className="inline-flex items-center gap-2 px-4 h-10 rounded-xl shadow-lg text-[13px] font-bold cursor-pointer disabled:opacity-60 transition-all"
-                style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}
-              >
-                <Save size={15} />
-                {savingFin ? 'Enregistrement…' : 'Enregistrer'}
-              </button>
-            </div>
+            </section>
           )}
         </div>
 
@@ -1413,27 +1440,11 @@ export default function SuiviDetailPage() {
         </div>
       </div>
 
-      {/* Bouton flottant — Enregistrer situation finale */}
-      {finDirty && (
-        <div className="lg:hidden fixed bottom-6 right-4 z-30">
-          <button
-            type="button"
-            onClick={handleSaveFinale}
-            disabled={savingFin}
-            className="inline-flex items-center gap-2 px-4 h-10 rounded-xl shadow-lg text-[13px] font-bold cursor-pointer disabled:opacity-60 transition-all"
-            style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}
-          >
-            <Save size={15} />
-            {savingFin ? 'Enregistrement…' : 'Enregistrer'}
-          </button>
-        </div>
-      )}
-
       {/* FAB Journal — mobile uniquement */}
       <button
         type="button"
         onClick={() => setJournalOpen(true)}
-        className={`lg:hidden fixed ${finDirty ? 'bottom-18' : 'bottom-6'} right-4 z-30 w-14 h-14 rounded-full shadow-lg flex items-center justify-center`}
+        className="lg:hidden fixed bottom-6 right-4 z-30 w-14 h-14 rounded-full shadow-lg flex items-center justify-center"
         style={{ background: 'var(--color-primary)', color: 'var(--color-on-primary)' }}
         aria-label="Ouvrir le journal"
       >
