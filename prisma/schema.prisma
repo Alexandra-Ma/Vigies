@@ -400,7 +400,7 @@ model PersonneSituation {
 // ──────────────────────────────────────────────────────────
 
 model Person {
-  id          String   @id @default(uuid())
+  id          String      @id @default(uuid())
   first_name  String?
   last_name   String?
   alias       String?
@@ -408,11 +408,13 @@ model Person {
   phone       String?
   email       String?
   sexe        Sexe?
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+  tranche_age TrancheAge?
+  origine     Origine?
+  created_at  DateTime    @default(now())
+  updated_at  DateTime    @updatedAt
 
   suivis_maraude SuiviMaraudePersonne[]
-  presences      MaraudePresence[]
+  rencontres     RencontrePersonne[]
   center_visits  CenterVisit[]
   social_actions SocialAction[]
   situation      PersonneSituation?
@@ -423,16 +425,18 @@ model Person {
 // ──────────────────────────────────────────────────────────
 
 model SuiviMaraude {
-  id          String       @id @default(uuid())
-  maraude_id  String?
-  date_debut  DateTime
-  date_sortie DateTime?
-  mesures     MesureType[]
-  notes       String?
-  created_at  DateTime     @default(now())
-  updated_at  DateTime     @updatedAt
+  id           String       @id @default(uuid())
+  maraude_id   String?
+  rencontre_id String?
+  date_debut   DateTime
+  date_sortie  DateTime?
+  mesures      MesureType[]
+  notes        String?
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
 
   maraude   Maraude?               @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
+  rencontre Rencontre?             @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
   personnes SuiviMaraudePersonne[]
   journal   SuiviJournalEntry[]
 }
@@ -547,8 +551,8 @@ model Maraude {
   created_at    DateTime  @default(now())
   updated_at    DateTime  @updatedAt
 
-  presences MaraudePresence[]
-  suivis    SuiviMaraude[]
+  rencontres Rencontre[]
+  suivis     SuiviMaraude[]
 }
 
 model CenterVisit {
@@ -567,10 +571,9 @@ model CenterVisit {
   social_actions SocialAction[]
 }
 
-model MaraudePresence {
+model Rencontre {
   id                String   @id @default(uuid())
   maraude_id        String
-  person_id         String
   location_specific String?
   needs_identified  String[]
   services_provided String[]
@@ -579,11 +582,20 @@ model MaraudePresence {
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
-  maraude        Maraude        @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
-  person         Person         @relation(fields: [person_id], references: [id])
+  maraude        Maraude             @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
+  personnes      RencontrePersonne[]
   social_actions SocialAction[]
+  suivis         SuiviMaraude[]
+}
 
-  @@unique([maraude_id, person_id])
+model RencontrePersonne {
+  rencontre_id String
+  person_id    String
+
+  rencontre Rencontre @relation(fields: [rencontre_id], references: [id], onDelete: Cascade)
+  person    Person    @relation(fields: [person_id], references: [id])
+
+  @@id([rencontre_id, person_id])
 }
 
 model SocialAction {
@@ -594,12 +606,12 @@ model SocialAction {
   description         String
   outcome             String?
   next_step           String?
-  maraude_presence_id String?
-  center_visit_id     Int?
-  created_at          DateTime   @default(now())
-  updated_at          DateTime   @updatedAt
+  rencontre_id    String?
+  center_visit_id Int?
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
 
-  person           Person           @relation(fields: [person_id], references: [id])
-  maraude_presence MaraudePresence? @relation(fields: [maraude_presence_id], references: [id], onDelete: SetNull)
-  center_visit     CenterVisit?     @relation(fields: [center_visit_id], references: [id], onDelete: SetNull)
+  person       Person       @relation(fields: [person_id], references: [id])
+  rencontre    Rencontre?   @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
+  center_visit CenterVisit? @relation(fields: [center_visit_id], references: [id], onDelete: SetNull)
 }

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft, MapPin, Building2 } from 'lucide-react'
+import { ChevronLeft, MapPin, Building2, FileText } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { PersonProfile } from './PersonProfile'
 import { Card, CardHeader, CardContent } from '@/components/ui/Card'
@@ -16,19 +16,27 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
   const person = await prisma.person.findUnique({
     where: { id },
     include: {
-      presences: {
-        include: { maraude: true },
-        orderBy: { created_at: 'desc' },
+      rencontres: {
+        include: { rencontre: { include: { maraude: true } } },
         take: 50,
       },
       center_visits: {
         orderBy: { visit_date: 'desc' },
         take: 50,
       },
+      suivis_maraude: {
+        select: { suivi_id: true, suivi: { select: { id: true, rencontre_id: true } } },
+      },
     },
   })
 
   if (!person) notFound()
+
+  const rencontreToSuivi = new Map(
+    person.suivis_maraude
+      .filter(sm => sm.suivi.rencontre_id)
+      .map(sm => [sm.suivi.rencontre_id!, sm.suivi.id]),
+  )
 
   type HistoEntry = {
     key: string
@@ -37,16 +45,18 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
     zone: string | null
     presta: string[]
     notes: string | null
+    suivi_id: string | null
   }
 
   const history: HistoEntry[] = [
-    ...person.presences.map((p, i) => ({
-      key: `p-${i}`,
+    ...person.rencontres.map((rp, i) => ({
+      key: `r-${i}`,
       type: 'maraude' as const,
-      date: p.maraude?.date ?? p.created_at,
-      zone: p.location_specific ?? p.maraude?.zone ?? null,
-      presta: p.services_provided,
-      notes: p.observations ?? null,
+      date: rp.rencontre.maraude?.date ?? rp.rencontre.created_at,
+      zone: rp.rencontre.location_specific ?? rp.rencontre.maraude?.zone ?? null,
+      presta: rp.rencontre.services_provided,
+      notes: rp.rencontre.observations ?? null,
+      suivi_id: rencontreToSuivi.get(rp.rencontre.id) ?? null,
     })),
     ...person.center_visits.map((v, i) => ({
       key: `c-${i}`,
@@ -55,6 +65,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       zone: null,
       presta: v.items_delivered,
       notes: v.notes ?? null,
+      suivi_id: null,
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime())
 
@@ -74,6 +85,8 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
         phone: person.phone,
         email: person.email,
         sexe: person.sexe as 'H' | 'F' | null,
+        tranche_age: person.tranche_age ?? null,
+        origine: person.origine ?? null,
       }} />
 
       {/* Historique */}
@@ -98,7 +111,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
                   >
                     {h.type === 'maraude' ? <MapPin size={16} /> : <Building2 size={16} />}
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <p className="text-[14px] font-semibold text-(--color-text)">
                       {h.type === 'maraude'
                         ? h.zone ? `Maraude · ${h.zone}` : 'Maraude'
@@ -106,6 +119,16 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
                     </p>
                     <p className="text-[12px] text-(--color-text-muted) mt-0.5">{formatDate(h.date)}</p>
                   </div>
+                  {h.suivi_id && (
+                    <Link
+                      href={`/suivis/${h.suivi_id}?person_id=${person.id}`}
+                      className="flex items-center gap-1 text-[12px] font-semibold no-underline shrink-0"
+                      style={{ color: 'var(--color-primary)' }}
+                    >
+                      <FileText size={13} />
+                      Suivi
+                    </Link>
+                  )}
                 </div>
               </CardHeader>
               {(h.presta.length > 0 || h.notes) && (

@@ -34,6 +34,7 @@ const SuiviPersonneSchema = z.object({
 
 export const CreateSuiviMaraudeSchema = z.object({
   maraude_id: z.string().uuid().optional(),
+  rencontre_id: z.string().uuid().optional(),
   date_debut: z.string().datetime({ offset: true }),
   mesures: z.array(z.nativeEnum(MesureType)).optional(),
   notes: z.string().optional(),

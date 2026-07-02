@@ -14,7 +14,7 @@ type MaraudeItem = {
   zone: string | null
   team_members: string[]
   general_notes: string | null
-  _count: { presences: number }
+  _count: { rencontres: number; suivis: number }
 }
 
 function formatDate(iso: string): string {
@@ -45,7 +45,7 @@ export default function MaraudesPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  const totalRencontres = maraudes.reduce((sum, m) => sum + m._count.presences, 0)
+  const totalRencontres = maraudes.reduce((sum, m) => sum + m._count.rencontres, 0)
 
   return (
     <>
@@ -78,38 +78,48 @@ export default function MaraudesPage() {
           {maraudes.map(m => {
             const duree = durationLabel(m.start_time, m.end_time)
             return (
-              <Card key={m.id} padding="md">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-[15px] font-semibold text-(--color-text)">
-                        {formatDate(m.date)}{m.zone ? ` · ${m.zone}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[13px] text-(--color-text-muted)">
-                      <span className="flex items-center gap-1">
-                        <Clock size={12} />
-                        {formatTime(m.start_time)}
-                        {m.end_time ? `–${formatTime(m.end_time)}` : ' · en cours'}
-                        {duree ? ` · ${duree}` : ''}
-                      </span>
-                      {m.team_members.length > 0 && (
+              <Link key={m.id} href={`/maraudes/${m.id}`} className="no-underline block">
+                <Card padding="md" className="hover:border-(--color-primary) transition-colors cursor-pointer">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-[15px] font-semibold text-(--color-text)">
+                          {formatDate(m.date)}{m.zone ? ` · ${m.zone}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[13px] text-(--color-text-muted)">
                         <span className="flex items-center gap-1">
-                          <Users size={12} />{m.team_members.join(', ')}
+                          <Clock size={12} />
+                          {formatTime(m.start_time)}
+                          {m.end_time ? `–${formatTime(m.end_time)}` : ' · en cours'}
+                          {duree ? ` · ${duree}` : ''}
                         </span>
+                        {m.team_members.length > 0 && (
+                          <span className="flex items-center gap-1">
+                            <Users size={12} />{m.team_members.join(', ')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 space-y-1">
+                      <div>
+                        <p className="text-[22px] font-bold text-(--color-primary) tabular-nums leading-none">{m._count.rencontres}</p>
+                        <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">rencontres</p>
+                      </div>
+                      {m._count.suivis > 0 && (
+                        <div>
+                          <p className="text-[16px] font-bold text-(--color-success) tabular-nums leading-none">{m._count.suivis}</p>
+                          <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">suivis</p>
+                        </div>
                       )}
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-[22px] font-bold text-(--color-primary) tabular-nums">{m._count.presences}</p>
-                    <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">rencontres</p>
+                  <div className="flex gap-2 mt-3 flex-wrap">
+                    {m.zone && <Badge><MapPin size={10} className="inline" /> {m.zone}</Badge>}
+                    {m.general_notes && <Badge>{m.general_notes}</Badge>}
                   </div>
-                </div>
-                <div className="flex gap-2 mt-3 flex-wrap">
-                  {m.zone && <Badge><MapPin size={10} className="inline" /> {m.zone}</Badge>}
-                  {m.general_notes && <Badge>{m.general_notes}</Badge>}
-                </div>
-              </Card>
+                </Card>
+              </Link>
             )
           })}
         </div>

@@ -13,7 +13,7 @@ export const CreateSocialActionSchema = z.object({
   description: z.string().min(1, 'La description est requise'),
   outcome: z.string().optional(),
   next_step: z.string().optional(),
-  maraude_presence_id: z.string().uuid().optional(),
+  rencontre_id: z.string().uuid().optional(),
   center_visit_id: z.number().int().positive().optional(),
 })
 

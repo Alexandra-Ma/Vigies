@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { UpdateMaraudePresenceSchema } from '@/lib/schemas/maraude-presence.schema'
-import * as PresenceService from '@/lib/services/maraude-presence.service'
+import { UpdateRencontreSchema } from '@/lib/schemas/rencontre.schema'
+import * as RencontreService from '@/lib/services/rencontre.service'
 import { handleError } from '@/lib/api-utils'
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    const presence = await PresenceService.getPresenceById(id)
-    return NextResponse.json(presence)
+    const rencontre = await RencontreService.getRencontreById(id)
+    return NextResponse.json(rencontre)
   } catch (err) {
     return handleError(err)
   }
@@ -17,9 +17,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const { id } = await params
     const body = await req.json()
-    const data = UpdateMaraudePresenceSchema.parse(body)
-    const presence = await PresenceService.updatePresence(id, data)
-    return NextResponse.json(presence)
+    const data = UpdateRencontreSchema.parse(body)
+    const rencontre = await RencontreService.updateRencontre(id, data)
+    return NextResponse.json(rencontre)
   } catch (err) {
     return handleError(err)
   }
@@ -28,7 +28,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    await PresenceService.deletePresence(id)
+    await RencontreService.deleteRencontre(id)
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     return handleError(err)

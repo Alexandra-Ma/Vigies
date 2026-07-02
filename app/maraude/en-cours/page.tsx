@@ -370,7 +370,7 @@ function InteractionSheet({
                     <div>
                       <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
                       <div className="grid grid-cols-3 gap-2">
-                        {['0-6', '7-15', '16-24', '25-39', '40-59', '60+'].map(a => (
+                        {['0-6', '7-15', '16-24', '25-36', '37-45', '46-59', '60+'].map(a => (
                           <ToggleButton
                             key={a} value={a} active={quickAge === a}
                             onClick={() => setQuickAge(quickAge === a ? '' : a)}
@@ -613,37 +613,56 @@ function InteractionSheet({
   )
 }
 
+const AGE_TO_TRANCHE: Record<string, string> = {
+  '0-6': 'AGE_0_6',
+  '7-15': 'AGE_7_15',
+  '16-24': 'AGE_16_24',
+  '25-36': 'AGE_25_36',
+  '37-45': 'AGE_37_45',
+  '46-59': 'AGE_46_59',
+  '60+': 'AGE_60_PLUS',
+}
+
+const ORIGINE_TO_DB: Record<string, string> = {
+  FR: 'NATIONALITE_FRANCAISE',
+  UE: 'UE',
+  'Hors-UE': 'HORS_UE',
+}
+
 async function saveEncounters(maraudeId: string, encounters: Encounter[]): Promise<void> {
   for (const enc of encounters) {
+    const person_ids: string[] = []
+    const new_persons: Array<Record<string, unknown>> = []
+
     for (const p of enc.personnes) {
-      let personId = p.existingId
-      if (!personId) {
+      if (p.existingId) {
+        person_ids.push(p.existingId)
+      } else {
         const alias = p.alias && p.alias !== 'Inconnu·e' ? p.alias : undefined
-        const body: Record<string, unknown> = { alias }
-        if (p.sexe === 'F' || p.sexe === 'H') body.sexe = p.sexe
-        if (!alias) body.description = `Rencontré·e le ${new Date().toLocaleDateString('fr-FR')}`
-        const res = await fetch('/api/persons', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
+        new_persons.push({
+          alias,
+          description: alias ? undefined : `Rencontré·e le ${new Date().toLocaleDateString('fr-FR')}`,
+          ...(p.sexe === 'F' || p.sexe === 'H' ? { sexe: p.sexe } : {}),
+          ...(AGE_TO_TRANCHE[p.age] ? { tranche_age: AGE_TO_TRANCHE[p.age] } : {}),
+          ...(ORIGINE_TO_DB[p.origine] ? { origine: ORIGINE_TO_DB[p.origine] } : {}),
         })
-        if (!res.ok) continue
-        const created = await res.json()
-        personId = created.id
       }
-      if (!personId) continue
-      await fetch('/api/presences', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          maraude_id: maraudeId,
-          person_id: personId,
-          services_provided: enc.presta,
-          observations: enc.notes || undefined,
-          location_specific: enc.zone || undefined,
-        }),
-      })
     }
+
+    if (person_ids.length === 0 && new_persons.length === 0) continue
+
+    await fetch('/api/rencontres', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        maraude_id: maraudeId,
+        person_ids,
+        new_persons,
+        services_provided: enc.presta,
+        observations: enc.notes || undefined,
+        location_specific: enc.zone || undefined,
+      }),
+    })
   }
 }
 

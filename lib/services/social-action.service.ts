@@ -20,7 +20,7 @@ export async function getSocialActionById(id: string) {
     where: { id },
     include: {
       person: true,
-      maraude_presence: { select: { id: true, maraude_id: true } },
+      rencontre: { select: { id: true, maraude_id: true } },
       center_visit: { select: { id: true, visit_date: true } },
     },
   })

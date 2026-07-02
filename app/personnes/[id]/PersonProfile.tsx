@@ -15,6 +15,8 @@ export type PersonData = {
   phone: string | null
   email: string | null
   sexe: 'H' | 'F' | null
+  tranche_age: string | null
+  origine: string | null
 }
 
 type FormState = {
@@ -25,9 +27,32 @@ type FormState = {
   phone: string
   email: string
   sexe: 'H' | 'F' | ''
+  tranche_age: string
+  origine: string
 }
 
 const SEXE_LABEL: Record<string, string> = { H: 'Homme', F: 'Femme' }
+
+const TRANCHE_AGE_OPTIONS = [
+  { value: 'AGE_0_6', label: '0-6 ans' },
+  { value: 'AGE_7_15', label: '7-15 ans' },
+  { value: 'AGE_16_24', label: '16-24 ans' },
+  { value: 'AGE_25_36', label: '25-36 ans' },
+  { value: 'AGE_37_45', label: '37-45 ans' },
+  { value: 'AGE_46_59', label: '46-59 ans' },
+  { value: 'AGE_60_PLUS', label: '60 ans +' },
+]
+
+const ORIGINE_OPTIONS = [
+  { value: 'NATIONALITE_FRANCAISE', label: 'Française' },
+  { value: 'UE', label: 'UE' },
+  { value: 'HORS_UE', label: 'Hors UE' },
+  { value: 'ORIGINE_DEPARTEMENT', label: 'Département' },
+  { value: 'AUTRE_DEPARTEMENT', label: 'Autre dépt.' },
+]
+
+const TRANCHE_LABEL: Record<string, string> = Object.fromEntries(TRANCHE_AGE_OPTIONS.map(o => [o.value, o.label]))
+const ORIGINE_LABEL: Record<string, string> = Object.fromEntries(ORIGINE_OPTIONS.map(o => [o.value, o.label]))
 
 function displayName(p: Pick<PersonData, 'alias' | 'first_name' | 'last_name'>): string {
   if (p.alias) return p.alias
@@ -82,6 +107,8 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
     phone: initial.phone ?? '',
     email: initial.email ?? '',
     sexe: (initial.sexe as 'H' | 'F' | '') ?? '',
+    tranche_age: initial.tranche_age ?? '',
+    origine: initial.origine ?? '',
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -92,7 +119,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
     setSaving(true)
     setError(null)
     try {
-      const body: Record<string, string | undefined> = {}
+      const body: Record<string, string | null | undefined> = {}
       if (form.alias.trim()) body.alias = form.alias.trim()
       if (form.first_name.trim()) body.first_name = form.first_name.trim()
       if (form.last_name.trim()) body.last_name = form.last_name.trim()
@@ -100,6 +127,8 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
       if (form.phone.trim()) body.phone = form.phone.trim()
       if (form.email.trim()) body.email = form.email.trim()
       if (form.sexe === 'H' || form.sexe === 'F') body.sexe = form.sexe
+      body.tranche_age = form.tranche_age || null
+      body.origine = form.origine || null
 
       const res = await fetch(`/api/persons/${person.id}`, {
         method: 'PATCH',
@@ -126,6 +155,8 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
       phone: person.phone ?? '',
       email: person.email ?? '',
       sexe: (person.sexe as 'H' | 'F' | '') ?? '',
+      tranche_age: person.tranche_age ?? '',
+      origine: person.origine ?? '',
     })
     setEditing(false)
     setError(null)
@@ -199,6 +230,44 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
               </div>
             </div>
             <div className="px-4 py-3">
+              <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Tranche d&apos;âge</label>
+              <div className="flex flex-wrap gap-2">
+                {TRANCHE_AGE_OPTIONS.map(o => (
+                  <button
+                    key={o.value}
+                    onClick={() => set('tranche_age')(form.tranche_age === o.value ? '' : o.value)}
+                    className="px-3 h-9 rounded-lg border font-semibold text-[13px] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: form.tranche_age === o.value ? 'var(--color-primary)' : 'var(--color-border)',
+                      background: form.tranche_age === o.value ? 'var(--color-primary-soft)' : 'var(--color-surface)',
+                      color: form.tranche_age === o.value ? 'var(--color-primary)' : 'var(--color-text)',
+                    }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Origine</label>
+              <div className="flex flex-wrap gap-2">
+                {ORIGINE_OPTIONS.map(o => (
+                  <button
+                    key={o.value}
+                    onClick={() => set('origine')(form.origine === o.value ? '' : o.value)}
+                    className="px-3 h-9 rounded-lg border font-semibold text-[13px] transition-colors cursor-pointer"
+                    style={{
+                      borderColor: form.origine === o.value ? 'var(--color-primary)' : 'var(--color-border)',
+                      background: form.origine === o.value ? 'var(--color-primary-soft)' : 'var(--color-surface)',
+                      color: form.origine === o.value ? 'var(--color-primary)' : 'var(--color-text)',
+                    }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="px-4 py-3">
               <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Description physique</label>
               <textarea
                 value={form.description}
@@ -234,25 +303,26 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
                 <Field label="Sexe perçu" value={person.sexe ? SEXE_LABEL[person.sexe] : null} />
               </div>
             </div>
-            <Separator />
             <div className="grid grid-cols-1 sm:grid-cols-2">
               <Field label="Prénom" value={person.first_name} />
               <div className="sm:border-l border-(--color-border)">
                 <Field label="Nom" value={person.last_name} />
               </div>
             </div>
-            <Separator />
+            <div className="grid grid-cols-1 sm:grid-cols-2">
+              <Field label="Tranche d'âge" value={person.tranche_age ? TRANCHE_LABEL[person.tranche_age] ?? null : null} />
+              <div className="sm:border-l border-(--color-border)">
+                <Field label="Origine" value={person.origine ? ORIGINE_LABEL[person.origine] ?? null : null} />
+              </div>
+            </div>
             <Field label="Description physique" value={person.description} />
             {(person.phone || person.email) && (
-              <>
-                <Separator />
-                <div className="grid grid-cols-1 sm:grid-cols-2">
-                  <Field label="Téléphone" value={person.phone} />
-                  <div className="sm:border-l border-(--color-border)">
-                    <Field label="Email" value={person.email} />
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2">
+                <Field label="Téléphone" value={person.phone} />
+                <div className="sm:border-l border-(--color-border)">
+                  <Field label="Email" value={person.email} />
                 </div>
-              </>
+              </div>
             )}
           </div>
         )}

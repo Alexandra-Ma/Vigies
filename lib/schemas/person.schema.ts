@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TrancheAge, Origine } from '@prisma/client'
 
 export const CreatePersonSchema = z
   .object({
@@ -7,6 +8,8 @@ export const CreatePersonSchema = z
     alias: z.string().min(1).optional(),
     description: z.string().optional(),
     sexe: z.enum(['H', 'F']).optional(),
+    tranche_age: z.nativeEnum(TrancheAge).optional(),
+    origine: z.nativeEnum(Origine).optional(),
   })
   .refine(
     (data) => data.first_name || data.last_name || data.alias || data.description,
@@ -19,6 +22,8 @@ export const UpdatePersonSchema = z.object({
   alias: z.string().min(1).optional(),
   description: z.string().optional(),
   sexe: z.enum(['H', 'F']).optional(),
+  tranche_age: z.nativeEnum(TrancheAge).optional().nullable(),
+  origine: z.nativeEnum(Origine).optional().nullable(),
   phone: z.string().optional(),
   email: z.string().email().optional(),
 })

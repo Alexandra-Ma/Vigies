@@ -42,6 +42,7 @@ export async function createSuivi(data: CreateSuiviMaraudeInput) {
   return prisma.suiviMaraude.create({
     data: {
       ...(data.maraude_id ? { maraude: { connect: { id: data.maraude_id } } } : {}),
+      ...(data.rencontre_id ? { rencontre: { connect: { id: data.rencontre_id } } } : {}),
       date_debut: new Date(data.date_debut),
       mesures: data.mesures ?? [],
       notes: data.notes,

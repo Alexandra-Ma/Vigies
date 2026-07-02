@@ -2,7 +2,7 @@
 import { useEffect, useCallback, useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import {
   ChevronLeft, ChevronDown, Save, X, Calendar, Plus, Check,
   FileText, BookOpen,
@@ -768,7 +768,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
       <CollapsibleBlock
         title="Identité"
         summary={metaSummary || 'Non renseignée'}
-        defaultOpen={!p.sexe && !p.tranche_age}
+        defaultOpen={false}
       >
         <div className="space-y-3">
           <div>
@@ -796,7 +796,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
       <CollapsibleBlock
         title="Situation initiale"
         summary={initSummary}
-        defaultOpen={!p.situation_initiale}
+        defaultOpen={false}
       >
         <div className="space-y-3">
           <div>
@@ -1167,6 +1167,8 @@ const MOCK_JOURNAL: Record<string, JournalEntry[]> = {
 
 export default function SuiviDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const searchParams = useSearchParams()
+  const preselectedPersonId = searchParams.get('person_id')
 
   const [suivi, setSuivi] = useState<SuiviComplet | null>(null)
   const [loading, setLoading] = useState(true)
@@ -1234,6 +1236,10 @@ export default function SuiviDetailPage() {
         if (!data?.personnes) { setLoading(false); return }
         setSuivi(data)
         setSuiviMesures(data.mesures ?? [])
+        if (preselectedPersonId) {
+          const idx = data.personnes.findIndex(p => p.person_id === preselectedPersonId)
+          if (idx !== -1) setActivePersonIdx(idx)
+        }
         await fetchAccompagnements(data)
         if (data.id.startsWith('mock-')) {
           setJournal(MOCK_JOURNAL[data.id] ?? [])
@@ -1355,7 +1361,7 @@ export default function SuiviDetailPage() {
 
           {/* Contexte du suivi — type de maraude */}
           <section>
-            <SectionCollapsible title="Contexte du suivi" summary={contexteSummary} defaultOpen={suiviMesures.length === 0}>
+            <SectionCollapsible title="Contexte du suivi" summary={contexteSummary} defaultOpen={false}>
               <div>
                 <Label className="mb-2 block">Type de maraude</Label>
                 <MultiGrid options={MESURE_LABELS} value={suiviMesures} onChange={setSuiviMesures} cols={2} />

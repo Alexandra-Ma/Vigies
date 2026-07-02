@@ -96,7 +96,8 @@ export type {
   Person,
   Maraude,
   CenterVisit,
-  MaraudePresence,
+  Rencontre,
+  RencontrePersonne,
   SocialAction,
   SuiviMaraude,
   SuiviMaraudePersonne,
@@ -147,7 +148,8 @@ import type {
   Person,
   Maraude,
   CenterVisit,
-  MaraudePresence,
+  Rencontre,
+  RencontrePersonne,
   SuiviMaraude,
   SuiviMaraudePersonne,
   SuiviPersonneSituationInitiale,
@@ -159,8 +161,12 @@ import type {
   Mesure,
 } from '@prisma/client'
 
-export type MaraudeWithPresences = Maraude & {
-  presences: (MaraudePresence & { person: Person })[]
+export type RencontreWithPersonnes = Rencontre & {
+  personnes: (RencontrePersonne & { person: Person })[]
+}
+
+export type MaraudeWithRencontres = Maraude & {
+  rencontres: RencontreWithPersonnes[]
 }
 
 export type CenterVisitWithPerson = CenterVisit & { person: Person }

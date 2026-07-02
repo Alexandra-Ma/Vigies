@@ -25,12 +25,13 @@ export async function getConsolidatedStats(year?: number) {
     ? { gte: new Date(`${year}-01-01`), lt: new Date(`${year + 1}-01-01`) }
     : undefined
 
-  const [presences, centerVisits] = await Promise.all([
-    prisma.maraudePresence.findMany({
+  const [rencontres, centerVisits] = await Promise.all([
+    prisma.rencontre.findMany({
       where: yearFilter ? { maraude: { date: yearFilter } } : undefined,
       select: {
         needs_identified: true,
         maraude: { select: { date: true } },
+        personnes: { select: { person_id: true } },
       },
     }),
     prisma.centerVisit.findMany({
@@ -44,10 +45,10 @@ export async function getConsolidatedStats(year?: number) {
 
   const monthMap = new Map<string, { maraude: number; centre: number }>()
 
-  for (const p of presences) {
-    const key = toMonthKey(p.maraude.date)
+  for (const r of rencontres) {
+    const key = toMonthKey(r.maraude.date)
     const entry = monthMap.get(key) ?? { maraude: 0, centre: 0 }
-    entry.maraude += 1
+    entry.maraude += r.personnes.length
     monthMap.set(key, entry)
   }
 
@@ -67,16 +68,17 @@ export async function getConsolidatedStats(year?: number) {
     }))
     .sort((a, b) => a.month.localeCompare(b.month))
 
+  const totalPersonnesMaraude = rencontres.reduce((sum, r) => sum + r.personnes.length, 0)
   const by_type = {
-    maraude: presences.length,
+    maraude: totalPersonnesMaraude,
     centre: centerVisits.length,
-    total: presences.length + centerVisits.length,
+    total: totalPersonnesMaraude + centerVisits.length,
   }
 
   const themeMap = new Map<string, number>()
 
-  for (const p of presences) {
-    for (const need of p.needs_identified) {
+  for (const r of rencontres) {
+    for (const need of r.needs_identified) {
       const theme = classifyTheme(need)
       themeMap.set(theme, (themeMap.get(theme) ?? 0) + 1)
     }

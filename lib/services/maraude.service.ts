@@ -17,8 +17,12 @@ export async function getMaraudeById(id: string) {
   const maraude = await prisma.maraude.findUnique({
     where: { id },
     include: {
-      presences: {
-        include: { person: true },
+      rencontres: {
+        include: { personnes: { include: { person: true } } },
+        orderBy: { created_at: 'asc' },
+      },
+      suivis: {
+        include: { personnes: { include: { person: true } } },
       },
     },
   })
@@ -46,7 +50,7 @@ export async function deleteMaraude(id: string) {
 
 export async function listMaraudes() {
   return prisma.maraude.findMany({
-    include: { _count: { select: { presences: true } } },
+    include: { _count: { select: { rencontres: true, suivis: true } } },
     orderBy: { date: 'desc' },
   })
 }
