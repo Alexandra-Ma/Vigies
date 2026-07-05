@@ -5,9 +5,11 @@ import { handleError } from '@/lib/api-utils'
 export async function GET() {
   try {
     const themes = await prisma.mesureTheme.findMany({
+      where: { archived: false },
       orderBy: { label: 'asc' },
       include: {
         categories: {
+          where: { archived: false },
           orderBy: { label: 'asc' },
           include: {
             mesures: {

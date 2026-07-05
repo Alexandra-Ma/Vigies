@@ -1,42 +1,61 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
-import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X } from 'lucide-react'
-import { ADMIN_USERS, ADMIN_PRESTATIONS, PRESTA_CATEGORIES, ADMIN_ROLES } from '@/lib/admin-data'
+import { useState, useEffect, useMemo } from 'react'
+import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList } from 'lucide-react'
+import { ADMIN_USERS, ADMIN_ROLES } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
 import type { LucideIcon } from 'lucide-react'
 
 type RailItem = { href: string; label: string; icon: LucideIcon; count: number | null }
 type RailGroup = { group: string; items: RailItem[] }
 
-const RAIL: RailGroup[] = [
-  {
-    group: 'Comptes',
-    items: [
-      { href: '/admin/utilisateurs', label: 'Utilisateurs',        icon: Users,    count: ADMIN_USERS.length },
-      { href: '/admin/roles',        label: 'Rôles & permissions', icon: Settings, count: ADMIN_ROLES.length },
-    ],
-  },
-  {
-    group: 'Configuration',
-    items: [
-      { href: '/admin/prestations', label: 'Prestations', icon: Heart,  count: ADMIN_PRESTATIONS.length },
-      { href: '/admin/categories',  label: 'Catégories',  icon: Filter, count: PRESTA_CATEGORIES.length },
-    ],
-  },
-  {
-    group: 'Système',
-    items: [
-      { href: '/admin/journal', label: 'Journal', icon: FileText, count: null },
-    ],
-  },
-]
+function buildRail(prestaCount: number | null, catCount: number | null, accompagnementCount: number | null, mesureCount: number | null): RailGroup[] {
+  return [
+    {
+      group: 'Comptes',
+      items: [
+        { href: '/admin/utilisateurs', label: 'Utilisateurs',        icon: Users,    count: ADMIN_USERS.length },
+        { href: '/admin/roles',        label: 'Rôles & permissions', icon: Settings, count: ADMIN_ROLES.length },
+      ],
+    },
+    {
+      group: 'Configuration',
+      items: [
+        { href: '/admin/prestations',    label: 'Prestations',    icon: Heart,           count: prestaCount },
+        { href: '/admin/categories',     label: 'Catégories',     icon: Filter,          count: catCount },
+        { href: '/admin/accompagnement', label: 'Accompagnement', icon: HeartHandshake,  count: accompagnementCount },
+        { href: '/admin/mesures',        label: 'Mesures',        icon: ClipboardList,   count: mesureCount },
+      ],
+    },
+    {
+      group: 'Système',
+      items: [
+        { href: '/admin/journal', label: 'Journal', icon: FileText, count: null },
+      ],
+    },
+  ]
+}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [navOpen, setNavOpen] = useState(false)
+  const [prestaCount, setPrestaCount] = useState<number | null>(null)
+  const [catCount, setCatCount] = useState<number | null>(null)
+  const [accompagnementCount, setAccompagnementCount] = useState<number | null>(null)
+  const [mesureCount, setMesureCount] = useState<number | null>(null)
 
+  useEffect(() => {
+    fetch('/api/prestations').then(r => r.json()).then(p => setPrestaCount(p.length)).catch(() => setPrestaCount(0))
+    fetch('/api/prestation-categories').then(r => r.json()).then(c => setCatCount(c.length)).catch(() => setCatCount(0))
+    fetch('/api/mesure-themes').then(r => r.json()).then(t => setAccompagnementCount(t.length)).catch(() => setAccompagnementCount(0))
+    fetch('/api/mesures').then(r => r.json()).then(m => setMesureCount(m.length)).catch(() => setMesureCount(0))
+  }, [])
+
+  const RAIL = useMemo(
+    () => buildRail(prestaCount, catCount, accompagnementCount, mesureCount),
+    [prestaCount, catCount, accompagnementCount, mesureCount],
+  )
   const currentItem = RAIL.flatMap(g => g.items).find(item => item.href === pathname)
 
   return (

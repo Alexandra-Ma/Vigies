@@ -163,6 +163,60 @@ const THEMES = [
 ]
 
 // ──────────────────────────────────────────────────────────
+// Catégories de prestations
+// ──────────────────────────────────────────────────────────
+
+const PRESTA_CATEGORIES = [
+  { label: 'Administratif', color: '#4F46E5' },
+  { label: 'Médical', color: '#DC2626' },
+  { label: 'Hygiène', color: '#0891B2' },
+  { label: 'Alimentation', color: '#D97706' },
+  { label: 'Écoute / lien', color: '#059669' },
+  { label: 'Hébergement', color: '#7C3AED' },
+  { label: 'Matériel', color: '#0D7C7E' },
+]
+
+// ──────────────────────────────────────────────────────────
+// Prestations
+//
+// Référentiel unique reconstitué à partir des 3 listes historiques en dur :
+// ADMIN_PRESTATIONS (panel admin), PRESTATIONS (saisie maraude) et
+// OBJETS_ACCUEIL (saisie centre) — cf. lib/admin-data.ts / lib/data.ts.
+// Les `contexts` ont été élargis pour couvrir tous les usages trouvés dans
+// ces 3 listes (ex : douche/aide administrative/hébergement 115 étaient
+// centre-only côté admin mais utilisées aussi en maraude).
+// ──────────────────────────────────────────────────────────
+
+const PRESTATIONS_SEED: {
+  label: string
+  categorie: string
+  icon: string
+  active: boolean
+  contexts: ('MARAUDE' | 'CENTRE')[]
+}[] = [
+  { label: 'Café', categorie: 'Alimentation', icon: 'Coffee', active: true, contexts: ['MARAUDE'] },
+  { label: 'Repas chaud', categorie: 'Alimentation', icon: 'Utensils', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Couverture', categorie: 'Matériel', icon: 'BedDouble', active: true, contexts: ['MARAUDE'] },
+  { label: 'Vêtements', categorie: 'Matériel', icon: 'Shirt', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Kit hygiène', categorie: 'Hygiène', icon: 'Sparkles', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Douche', categorie: 'Hygiène', icon: 'Droplets', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Laverie', categorie: 'Hygiène', icon: 'RefreshCw', active: true, contexts: ['CENTRE'] },
+  { label: 'Soin médical', categorie: 'Médical', icon: 'Pill', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Permanence infirmière', categorie: 'Médical', icon: 'Stethoscope', active: true, contexts: ['CENTRE'] },
+  { label: 'Soutien psy', categorie: 'Médical', icon: 'Heart', active: false, contexts: ['CENTRE'] },
+  { label: 'Écoute', categorie: 'Écoute / lien', icon: 'Heart', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Lien familial', categorie: 'Écoute / lien', icon: 'Phone', active: true, contexts: ['CENTRE'] },
+  { label: 'Aide administrative', categorie: 'Administratif', icon: 'FileText', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Domiciliation / courrier', categorie: 'Administratif', icon: 'Mail', active: true, contexts: ['CENTRE'] },
+  { label: 'Orientation 115', categorie: 'Administratif', icon: 'Phone', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Orientation CPAM/CCAS', categorie: 'Administratif', icon: 'Compass', active: true, contexts: ['CENTRE'] },
+  { label: 'Orientation CSAPA', categorie: 'Administratif', icon: 'Compass', active: true, contexts: ['MARAUDE'] },
+  { label: 'Hébergement 115', categorie: 'Hébergement', icon: 'Home', active: true, contexts: ['MARAUDE', 'CENTRE'] },
+  { label: 'Hébergement femmes', categorie: 'Hébergement', icon: 'Home', active: true, contexts: ['CENTRE'] },
+  { label: 'Premier accueil', categorie: 'Écoute / lien', icon: 'UserPlus', active: true, contexts: ['CENTRE'] },
+]
+
+// ──────────────────────────────────────────────────────────
 // Helpers
 // ──────────────────────────────────────────────────────────
 
@@ -241,6 +295,42 @@ async function main() {
   console.log(`  ✓ MesureTheme : ${THEMES.length} thèmes traités`)
   console.log(`  ✓ MesureCategorie : ${catsCreated} créée(s)`)
   console.log(`  ✓ Mesure : ${mesuresCreated} créée(s)`)
+
+  // Catégories de prestations
+  const categorieIdByLabel = new Map<string, string>()
+  for (const cat of PRESTA_CATEGORIES) {
+    const record = await prisma.prestationCategorie.upsert({
+      where: { label: cat.label },
+      update: { color: cat.color },
+      create: { label: cat.label, color: cat.color },
+    })
+    categorieIdByLabel.set(cat.label, record.id)
+  }
+  console.log(`  ✓ PrestationCategorie : ${PRESTA_CATEGORIES.length} traitée(s)`)
+
+  // Prestations
+  let prestationsCreated = 0
+  for (const presta of PRESTATIONS_SEED) {
+    const categorie_id = categorieIdByLabel.get(presta.categorie)
+    if (!categorie_id) throw new Error(`Catégorie inconnue pour la prestation "${presta.label}" : ${presta.categorie}`)
+
+    const existing = await prisma.prestation.findFirst({
+      where: { label: presta.label, categorie_id },
+    })
+    if (!existing) {
+      await prisma.prestation.create({
+        data: {
+          label: presta.label,
+          icon: presta.icon,
+          active: presta.active,
+          contexts: presta.contexts,
+          categorie_id,
+        },
+      })
+      prestationsCreated++
+    }
+  }
+  console.log(`  ✓ Prestation : ${prestationsCreated} créée(s), ${PRESTATIONS_SEED.length - prestationsCreated} déjà présente(s)`)
 
   console.log('\n✅ Seed terminé.')
 }

@@ -1,59 +1,32 @@
 'use client'
-import { useState, useMemo } from 'react'
-import { Search, Plus, X, Check, Settings, AlertCircle, Coffee, Utensils, BedDouble, Shirt, Sparkles, Droplets, Pill, Heart, FileText, Mail, Phone, Compass, Home, RefreshCw, type LucideIcon } from 'lucide-react'
-import { ADMIN_PRESTATIONS, PRESTA_CATEGORIES, PRESTA_ICON_NAMES } from '@/lib/admin-data'
-import type { AdminPrestation, PrestaCategory } from '@/lib/admin-data'
+import { useState, useMemo, useEffect } from 'react'
+import { Search, Plus, X, Check, Settings, Coffee, Utensils, BedDouble, Shirt, Sparkles, Droplets, Pill, Heart, FileText, Mail, Phone, Compass, Home, RefreshCw, Stethoscope, UserPlus, type LucideIcon } from 'lucide-react'
+import { PRESTATION_ICON_NAMES } from '@/lib/schemas/prestation.schema'
 import { cn } from '@/lib/utils'
+import { Switch } from '@/components/ui/Switch'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 
 const ICON_MAP: Record<string, LucideIcon> = {
-  Coffee, Utensils, BedDouble, Shirt, Sparkles, Droplets, Pill, Heart, FileText, Mail, Phone, Compass, Home, RefreshCw,
+  Coffee, Utensils, BedDouble, Shirt, Sparkles, Droplets, Pill, Heart, FileText, Mail, Phone, Compass, Home, RefreshCw, Stethoscope, UserPlus,
 }
 
-function Switch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button type="button" onClick={() => onChange(!value)} className={cn('w-11 h-6 rounded-full border-none cursor-pointer relative p-0 shrink-0 transition-colors', value ? 'bg-(--color-primary)' : 'bg-(--color-border)')}>
-      <div className={cn('absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all', value ? 'left-[calc(100%-22px)]' : 'left-0.5')} />
-    </button>
-  )
-}
-
-function ConfirmDialog({ title, body, confirmLabel = 'Confirmer', danger = false, onCancel, onConfirm }: {
-  title: string; body: React.ReactNode; confirmLabel?: string; danger?: boolean; onCancel: () => void; onConfirm: () => void
-}) {
-  return (
-    <div className="absolute inset-0 bg-black/50 z-50 flex items-center justify-center p-6" onClick={onCancel}>
-      <div className="bg-(--color-bg) rounded-2xl w-full max-w-105 shadow-[0_20px_60px_rgba(0,0,0,0.3)] overflow-hidden" onClick={e => e.stopPropagation()}>
-        <div className="px-5 pt-5 pb-2">
-          <div className="flex items-center gap-3 mb-2.5">
-            <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', danger ? 'bg-(--color-danger-soft) text-(--color-danger)' : 'bg-(--color-warning-soft) text-(--color-warning)')}>
-              <AlertCircle size={20} />
-            </div>
-            <div className="text-[17px] font-bold text-(--color-text)">{title}</div>
-          </div>
-          <div className="text-[13px] text-(--color-text-muted) leading-relaxed pl-12">{body}</div>
-        </div>
-        <div className="px-5 py-4 bg-(--color-surface) border-t border-(--color-border) flex gap-2.5 justify-end mt-3.5">
-          <button onClick={onCancel} className="h-9 px-4 rounded-lg border border-(--color-border) bg-(--color-bg) text-(--color-text) text-[13px] font-semibold cursor-pointer hover:bg-(--color-surface-alt) transition-colors">Annuler</button>
-          <button onClick={onConfirm} className={cn('h-9 px-4 rounded-lg border-none text-white text-[13px] font-bold cursor-pointer transition-colors', danger ? 'bg-(--color-danger) hover:opacity-90' : 'bg-(--color-primary) hover:bg-(--color-primary-hover)')}>
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
+type Categorie = { id: string; label: string; color: string }
+type Prestation = {
+  id: string; label: string; icon: string; active: boolean
+  contexts: ('maraude' | 'centre')[]; categorie_id: string; categorie: Categorie; uses: number
 }
 
 function PrestaDrawer({ presta, onClose, onSave, categories }: {
-  presta: AdminPrestation | null; onClose: () => void; onSave: (p: AdminPrestation) => void; categories: PrestaCategory[]
+  presta: Prestation | null; onClose: () => void; onSave: (p: Partial<Prestation>) => void; categories: Categorie[]
 }) {
   const isNew = !presta
-  const [form, setForm] = useState<AdminPrestation>(
-    presta ?? { id: '', label: '', catId: categories[0]?.id ?? 'admin', icon: 'Heart', active: true, context: ['centre'], uses: 0 }
+  const [form, setForm] = useState<Partial<Prestation>>(
+    presta ?? { label: '', categorie_id: categories[0]?.id ?? '', icon: 'Heart', active: true, contexts: ['centre'] }
   )
   const update = (k: string, v: unknown) => setForm(f => ({ ...f, [k]: v }))
-  const toggleCtx = (c: string) => setForm(f => ({
+  const toggleCtx = (c: 'maraude' | 'centre') => setForm(f => ({
     ...f,
-    context: f.context.includes(c) ? f.context.filter(x => x !== c) : [...f.context, c]
+    contexts: f.contexts?.includes(c) ? f.contexts.filter(x => x !== c) : [...(f.contexts ?? []), c]
   }))
 
   return (
@@ -73,7 +46,7 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
         <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label className="text-[12px] font-semibold text-(--color-text)">Nom de la prestation</label>
-            <input value={form.label} onChange={e => update('label', e.target.value)} placeholder="ex. Douche"
+            <input value={form.label ?? ''} onChange={e => update('label', e.target.value)} placeholder="ex. Douche"
               className="h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm outline-none focus:border-(--color-primary) transition-colors" />
           </div>
 
@@ -81,10 +54,10 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
             <label className="text-[12px] font-semibold text-(--color-text)">Catégorie</label>
             <div className="grid grid-cols-2 gap-1.5">
               {categories.map(c => (
-                <button key={c.id} onClick={() => update('catId', c.id)} className={cn(
+                <button key={c.id} onClick={() => update('categorie_id', c.id)} className={cn(
                   'px-2.5 py-2.5 rounded-lg cursor-pointer font-[inherit] border transition-colors flex items-center gap-2 text-left',
-                  form.catId === c.id ? '' : 'border-(--color-border) bg-(--color-surface)',
-                )} style={form.catId === c.id ? { border: `1.5px solid ${c.color}`, background: c.color + '15' } : {}}>
+                  form.categorie_id === c.id ? '' : 'border-(--color-border) bg-(--color-surface)',
+                )} style={form.categorie_id === c.id ? { border: `1.5px solid ${c.color}`, background: c.color + '15' } : {}}>
                   <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.color }} />
                   <span className="text-[13px] font-semibold text-(--color-text)">{c.label}</span>
                 </button>
@@ -95,7 +68,7 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
           <div className="flex flex-col gap-1.5">
             <label className="text-[12px] font-semibold text-(--color-text)">Icône</label>
             <div className="grid grid-cols-7 gap-1">
-              {PRESTA_ICON_NAMES.map(name => {
+              {PRESTATION_ICON_NAMES.map(name => {
                 const I = ICON_MAP[name]
                 if (!I) return null
                 const on = form.icon === name
@@ -115,14 +88,14 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
             <label className="text-[12px] font-semibold text-(--color-text)">Disponible dans</label>
             <div className="text-[11px] text-(--color-text-muted) -mt-1">Où cette prestation peut-elle être saisie ?</div>
             <div className="flex gap-2">
-              {[['maraude', 'Maraudes mobiles'], ["centre", "Centre d'accueil"]].map(([k, l]) => {
-                const on = form.context.includes(k)
+              {(['maraude', 'centre'] as const).map(k => {
+                const on = form.contexts?.includes(k) ?? false
                 return (
                   <button key={k} onClick={() => toggleCtx(k)} className={cn(
                     'flex-1 h-10 rounded-lg cursor-pointer font-[inherit] border text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors',
                     on ? 'border-(--color-primary) bg-(--color-primary-soft) text-(--color-primary)' : 'border-(--color-border) bg-(--color-surface) text-(--color-text)',
                   )}>
-                    {on && <Check size={13} strokeWidth={3} />}{l}
+                    {on && <Check size={13} strokeWidth={3} />}{k === 'maraude' ? 'Maraudes mobiles' : "Centre d'accueil"}
                   </button>
                 )
               })}
@@ -134,13 +107,13 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
               <div className="text-[13px] font-semibold text-(--color-text)">Activer cette prestation</div>
               <div className="text-[11px] text-(--color-text-muted) mt-0.5">Une prestation désactivée n'apparaît plus dans les formulaires</div>
             </div>
-            <Switch value={form.active} onChange={v => update('active', v)} />
+            <Switch value={form.active ?? true} onChange={v => update('active', v)} />
           </div>
         </div>
 
         <div className="px-6 py-4 border-t border-(--color-border) bg-(--color-surface) flex gap-2.5">
           <button onClick={onClose} className="flex-1 h-10 rounded-xl border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm font-semibold cursor-pointer hover:bg-(--color-surface-alt) transition-colors">Annuler</button>
-          <button onClick={() => form.label.trim() && onSave(form)} className="flex-2 h-10 rounded-xl border-none bg-(--color-primary) text-(--color-on-primary) text-sm font-bold cursor-pointer hover:bg-(--color-primary-hover) transition-colors inline-flex items-center justify-center gap-1.5">
+          <button onClick={() => form.label?.trim() && form.contexts?.length && onSave(form)} className="flex-2 h-10 rounded-xl border-none bg-(--color-primary) text-(--color-on-primary) text-sm font-bold cursor-pointer hover:bg-(--color-primary-hover) transition-colors inline-flex items-center justify-center gap-1.5">
             <Check size={15} />{isNew ? 'Créer la prestation' : 'Enregistrer'}
           </button>
         </div>
@@ -149,17 +122,19 @@ function PrestaDrawer({ presta, onClose, onSave, categories }: {
   )
 }
 
-function QuickCreate({ categories, onCreate }: { categories: PrestaCategory[]; onCreate: (p: AdminPrestation) => void }) {
+function QuickCreate({ categories, onCreate }: { categories: Categorie[]; onCreate: (p: { label: string; icon: string; categorie_id: string }) => void }) {
   const [label, setLabel] = useState('')
   const [icon, setIcon] = useState('Coffee')
-  const [catId, setCatId] = useState(categories[0]?.id ?? 'admin')
-  const can = label.trim().length > 0
+  const [catId, setCatId] = useState(categories[0]?.id ?? '')
+  const can = label.trim().length > 0 && catId !== ''
   const cat = categories.find(c => c.id === catId)
+
+  useEffect(() => { if (!catId && categories[0]) setCatId(categories[0].id) }, [categories, catId])
 
   const submit = () => {
     if (!can) return
-    onCreate({ id: 'pr' + Date.now(), label: label.trim(), icon, catId, active: true, context: ['centre'], uses: 0 })
-    setLabel(''); setIcon('Coffee'); setCatId(categories[0]?.id ?? 'admin')
+    onCreate({ label: label.trim(), icon, categorie_id: catId })
+    setLabel(''); setIcon('Coffee')
   }
 
   return (
@@ -182,7 +157,7 @@ function QuickCreate({ categories, onCreate }: { categories: PrestaCategory[]; o
         <div>
           <div className="text-[11px] font-semibold text-(--color-text-muted) mb-1">Logo</div>
           <div className="flex gap-1 flex-wrap p-1 rounded-lg border border-(--color-border) bg-(--color-bg) min-h-9">
-            {PRESTA_ICON_NAMES.slice(0, 7).map(name => {
+            {PRESTATION_ICON_NAMES.slice(0, 7).map(name => {
               const I = ICON_MAP[name]; if (!I) return null
               const on = icon === name
               return (
@@ -194,7 +169,7 @@ function QuickCreate({ categories, onCreate }: { categories: PrestaCategory[]; o
             })}
           </div>
           <div className="flex gap-1 mt-1">
-            {PRESTA_ICON_NAMES.slice(7).map(name => {
+            {PRESTATION_ICON_NAMES.slice(7).map(name => {
               const I = ICON_MAP[name]; if (!I) return null
               const on = icon === name
               return (
@@ -233,32 +208,85 @@ function QuickCreate({ categories, onCreate }: { categories: PrestaCategory[]; o
 export default function PrestationsPage() {
   const [query, setQuery] = useState('')
   const [catFilter, setCatFilter] = useState('all')
-  const [editing, setEditing] = useState<AdminPrestation | null>(null)
-  const [confirmDel, setConfirmDel] = useState<AdminPrestation | null>(null)
-  const [prestas, setPrestas] = useState<AdminPrestation[]>([...ADMIN_PRESTATIONS])
-  const [categories] = useState<PrestaCategory[]>([...PRESTA_CATEGORIES])
+  const [editing, setEditing] = useState<Prestation | null>(null)
+  const [confirmDel, setConfirmDel] = useState<Prestation | null>(null)
+  const [prestas, setPrestas] = useState<Prestation[]>([])
+  const [categories, setCategories] = useState<Categorie[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    Promise.all([
+      fetch('/api/prestations?withUsage=true').then(r => r.json()),
+      fetch('/api/prestation-categories').then(r => r.json()),
+    ])
+      .then(([p, c]) => { setPrestas(p); setCategories(c) })
+      .catch(() => { setPrestas([]); setCategories([]) })
+      .finally(() => setLoading(false))
+  }, [])
 
   const filtered = useMemo(() => prestas.filter(p => {
-    if (catFilter !== 'all' && p.catId !== catFilter) return false
+    if (catFilter !== 'all' && p.categorie_id !== catFilter) return false
     if (!query.trim()) return true
     return p.label.toLowerCase().includes(query.toLowerCase())
   }), [prestas, query, catFilter])
 
   const grouped = useMemo(() => {
-    const g: Record<string, AdminPrestation[]> = {}
-    filtered.forEach(p => { (g[p.catId] = g[p.catId] || []).push(p) })
+    const g: Record<string, Prestation[]> = {}
+    filtered.forEach(p => { (g[p.categorie_id] = g[p.categorie_id] || []).push(p) })
     return g
   }, [filtered])
 
-  const onCreate = (p: AdminPrestation) => setPrestas(prev => [p, ...prev])
-  const onDelete = (id: string) => { setPrestas(prev => prev.filter(p => p.id !== id)); setConfirmDel(null) }
-  const onSave = (p: AdminPrestation) => {
-    if (p.id && prestas.find(x => x.id === p.id)) {
-      setPrestas(prev => prev.map(x => x.id === p.id ? p : x))
+  const onCreate = async (p: { label: string; icon: string; categorie_id: string }) => {
+    const res = await fetch('/api/prestations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...p, contexts: ['centre'], active: true }),
+    })
+    if (!res.ok) return
+    const created = await res.json()
+    setPrestas(prev => [{ ...created, uses: 0 }, ...prev])
+  }
+
+  const onDelete = async (id: string) => {
+    const res = await fetch(`/api/prestations/${id}`, { method: 'DELETE' })
+    if (res.status === 204) setPrestas(prev => prev.filter(p => p.id !== id))
+    setConfirmDel(null)
+  }
+
+  const onSave = async (p: Partial<Prestation>) => {
+    const payload = { label: p.label, icon: p.icon, categorie_id: p.categorie_id, contexts: p.contexts, active: p.active }
+    if (p.id) {
+      const res = await fetch(`/api/prestations/${p.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (res.ok) {
+        const updated = await res.json()
+        setPrestas(prev => prev.map(x => x.id === updated.id ? { ...x, ...updated } : x))
+      }
     } else {
-      setPrestas(prev => [{ ...p, id: 'pr' + Date.now() }, ...prev])
+      const res = await fetch('/api/prestations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (res.ok) {
+        const created = await res.json()
+        setPrestas(prev => [{ ...created, uses: 0 }, ...prev])
+      }
     }
     setEditing(null)
+  }
+
+  const toggleActive = async (p: Prestation) => {
+    setPrestas(prev => prev.map(x => x.id === p.id ? { ...x, active: !x.active } : x))
+    const res = await fetch(`/api/prestations/${p.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: !p.active }),
+    })
+    if (!res.ok) setPrestas(prev => prev.map(x => x.id === p.id ? { ...x, active: p.active } : x))
   }
 
   return (
@@ -295,7 +323,9 @@ export default function PrestationsPage() {
       <div className="flex-1 overflow-y-auto px-7 py-4">
         <QuickCreate categories={categories} onCreate={onCreate} />
 
-        {Object.entries(grouped).map(([catId, items]) => {
+        {loading && <div className="py-16 text-center text-(--color-text-muted) text-[13px]">Chargement…</div>}
+
+        {!loading && Object.entries(grouped).map(([catId, items]) => {
           const cat = categories.find(c => c.id === catId)
           if (!cat) return null
           return (
@@ -320,7 +350,7 @@ export default function PrestationsPage() {
                       <div className="flex-1 min-w-0">
                         <div className="text-[14px] font-semibold text-(--color-text)">{p.label}</div>
                         <div className="flex gap-1.5 mt-1 items-center flex-wrap">
-                          {p.context.map(c => (
+                          {p.contexts.map(c => (
                             <span key={c} className="px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-(--color-surface-alt) text-(--color-text-muted)">
                               {c === 'maraude' ? 'Maraude' : 'Centre'}
                             </span>
@@ -329,7 +359,7 @@ export default function PrestationsPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        <Switch value={p.active} onChange={() => setPrestas(prev => prev.map(x => x.id === p.id ? { ...x, active: !x.active } : x))} />
+                        <Switch value={p.active} onChange={() => toggleActive(p)} />
                         <button onClick={() => setEditing(p)} title="Modifier"
                           className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-primary-soft) hover:text-(--color-primary) transition-colors ml-1.5">
                           <Settings size={14} />
@@ -347,7 +377,7 @@ export default function PrestationsPage() {
           )
         })}
 
-        {Object.keys(grouped).length === 0 && (
+        {!loading && Object.keys(grouped).length === 0 && (
           <div className="py-16 text-center text-(--color-text-muted) text-[13px]">Aucune prestation ne correspond aux filtres.</div>
         )}
       </div>

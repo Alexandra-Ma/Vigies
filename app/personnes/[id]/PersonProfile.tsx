@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Pencil, Check, X } from 'lucide-react'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Avatar } from '@/components/ui/Avatar'
@@ -97,6 +98,7 @@ function EditField({
 }
 
 export function PersonProfile({ person: initial }: { person: PersonData }) {
+  const router = useRouter()
   const [person, setPerson] = useState(initial)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState<FormState>({
@@ -139,6 +141,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
       const updated = await res.json()
       setPerson(updated)
       setEditing(false)
+      router.refresh()
     } catch {
       setError('Erreur lors de la sauvegarde')
     } finally {

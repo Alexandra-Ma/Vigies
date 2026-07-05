@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronLeft, MapPin, Building2, FileText } from 'lucide-react'
+import { ChevronLeft, MapPin, Building2, FileText, UserPen } from 'lucide-react'
 import { prisma } from '@/lib/prisma'
 import { PersonProfile } from './PersonProfile'
 import { Card, CardHeader, CardContent } from '@/components/ui/Card'
@@ -10,25 +10,66 @@ function formatDate(d: Date): string {
   return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+function formatTime(d: Date): string {
+  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  alias: 'Alias', first_name: 'Prénom', last_name: 'Nom', sexe: 'Sexe',
+  tranche_age: "Tranche d'âge", origine: 'Origine',
+  description: 'Description', phone: 'Téléphone', email: 'Email',
+}
+const TRANCHE_AGE_DISPLAY: Record<string, string> = {
+  AGE_0_6: '0-6 ans', AGE_7_15: '7-15 ans', AGE_16_24: '16-24 ans',
+  AGE_25_36: '25-36 ans', AGE_37_45: '37-45 ans', AGE_46_59: '46-59 ans', AGE_60_PLUS: '60 ans +',
+}
+const ORIGINE_DISPLAY: Record<string, string> = {
+  NATIONALITE_FRANCAISE: 'Française', UE: 'UE', HORS_UE: 'Hors UE',
+  ORIGINE_DEPARTEMENT: 'Département', AUTRE_DEPARTEMENT: 'Autre dépt.',
+}
+const SEXE_DISPLAY: Record<string, string> = { H: 'Homme', F: 'Femme' }
+
+function formatAuditValue(field: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (field === 'tranche_age') return TRANCHE_AGE_DISPLAY[value as string] ?? String(value)
+  if (field === 'origine') return ORIGINE_DISPLAY[value as string] ?? String(value)
+  if (field === 'sexe') return SEXE_DISPLAY[value as string] ?? String(value)
+  return String(value)
+}
+
+type AuditChange = { field: string; from: unknown; to: unknown }
+
+const AUDIT_SYSTEM_FIELDS = new Set(['id', 'created_at', 'updated_at'])
+
+const DEFAULT_UTILISATEUR = 'Marianne Doe'
+
 export default async function PersonneDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
 
-  const person = await prisma.person.findUnique({
-    where: { id },
-    include: {
-      rencontres: {
-        include: { rencontre: { include: { maraude: true } } },
-        take: 50,
+  const [person, centerVisits, auditEntries] = await Promise.all([
+    prisma.person.findUnique({
+      where: { id },
+      include: {
+        rencontres: {
+          include: { rencontre: { include: { maraude: true } } },
+          take: 50,
+        },
+        suivis_maraude: {
+          select: { suivi_id: true, suivi: { select: { id: true, rencontre_id: true } } },
+        },
       },
-      center_visits: {
-        orderBy: { visit_date: 'desc' },
-        take: 50,
-      },
-      suivis_maraude: {
-        select: { suivi_id: true, suivi: { select: { id: true, rencontre_id: true } } },
-      },
-    },
-  })
+    }),
+    prisma.centerVisit.findMany({
+      where: { persons: { some: { person_id: id } } },
+      include: { persons: { include: { person: true } } },
+      orderBy: { visit_date: 'desc' },
+      take: 50,
+    }),
+    prisma.auditLog.findMany({
+      where: { entity_type: 'Person', entity_id: id },
+      orderBy: { created_at: 'asc' },
+    }),
+  ])
 
   if (!person) notFound()
 
@@ -40,12 +81,15 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
 
   type HistoEntry = {
     key: string
-    type: 'maraude' | 'centre'
+    type: 'maraude' | 'centre' | 'profil'
     date: Date
+    recordedAt: Date
     zone: string | null
     presta: string[]
     notes: string | null
     suivi_id: string | null
+    auditChanges: AuditChange[] | null
+    utilisateurNom: string
   }
 
   const history: HistoEntry[] = [
@@ -53,19 +97,45 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       key: `r-${i}`,
       type: 'maraude' as const,
       date: rp.rencontre.maraude?.date ?? rp.rencontre.created_at,
+      recordedAt: rp.rencontre.created_at,
       zone: rp.rencontre.location_specific ?? rp.rencontre.maraude?.zone ?? null,
       presta: rp.rencontre.services_provided,
       notes: rp.rencontre.observations ?? null,
       suivi_id: rencontreToSuivi.get(rp.rencontre.id) ?? null,
+      auditChanges: null,
+      utilisateurNom: DEFAULT_UTILISATEUR,
     })),
-    ...person.center_visits.map((v, i) => ({
-      key: `c-${i}`,
-      type: 'centre' as const,
-      date: v.visit_date,
+    ...centerVisits.map((v, i) => {
+      const coPersons = v.persons.filter(p => p.person_id !== id)
+      const coLabel = coPersons.length > 0
+        ? `avec ${coPersons.map(p => [p.person.alias, p.person.first_name, p.person.last_name].filter(Boolean)[0] ?? 'Inconnu·e').join(', ')}`
+        : null
+      return {
+        key: `c-${i}`,
+        type: 'centre' as const,
+        date: v.visit_date,
+        recordedAt: v.created_at,
+        zone: coLabel,
+        presta: v.items_delivered,
+        notes: v.notes ?? null,
+        suivi_id: null,
+        auditChanges: null,
+        utilisateurNom: DEFAULT_UTILISATEUR,
+      }
+    }),
+    ...auditEntries.map((a, i) => ({
+      key: `audit-${i}`,
+      type: 'profil' as const,
+      date: a.created_at,
+      recordedAt: a.created_at,
       zone: null,
-      presta: v.items_delivered,
-      notes: v.notes ?? null,
+      presta: [],
+      notes: a.action === 'CREATE' ? 'Fiche créée' : 'Fiche modifiée',
       suivi_id: null,
+      auditChanges: a.action === 'UPDATE'
+        ? ((a.changes as AuditChange[] | null) ?? []).filter(c => !AUDIT_SYSTEM_FIELDS.has(c.field))
+        : null,
+      utilisateurNom: a.utilisateur_nom ?? DEFAULT_UTILISATEUR,
     })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime())
 
@@ -105,19 +175,31 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
                   <div
                     className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                     style={{
-                      background: h.type === 'maraude' ? 'var(--color-primary-soft)' : 'var(--color-success-soft)',
-                      color: h.type === 'maraude' ? 'var(--color-primary)' : 'var(--color-success)',
+                      background: h.type === 'maraude'
+                        ? 'var(--color-primary-soft)'
+                        : h.type === 'centre'
+                          ? 'var(--color-success-soft)'
+                          : 'var(--color-warning-soft)',
+                      color: h.type === 'maraude'
+                        ? 'var(--color-primary)'
+                        : h.type === 'centre'
+                          ? 'var(--color-success)'
+                          : 'var(--color-warning)',
                     }}
                   >
-                    {h.type === 'maraude' ? <MapPin size={16} /> : <Building2 size={16} />}
+                    {h.type === 'maraude' ? <MapPin size={16} /> : h.type === 'centre' ? <Building2 size={16} /> : <UserPen size={16} />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[14px] font-semibold text-(--color-text)">
                       {h.type === 'maraude'
                         ? h.zone ? `Maraude · ${h.zone}` : 'Maraude'
-                        : 'Venue au centre'}
+                        : h.type === 'centre'
+                          ? h.zone ? `Venue au centre · ${h.zone}` : 'Venue au centre'
+                          : h.notes ?? 'Fiche modifiée'}
                     </p>
-                    <p className="text-[12px] text-(--color-text-muted) mt-0.5">{formatDate(h.date)}</p>
+                    <p className="text-[12px] text-(--color-text-muted) mt-0.5">
+                      {formatDate(h.date)} · {formatTime(h.recordedAt)} · <span className="font-medium">{h.utilisateurNom}</span>
+                    </p>
                   </div>
                   {h.suivi_id && (
                     <Link
@@ -131,7 +213,21 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
                   )}
                 </div>
               </CardHeader>
-              {(h.presta.length > 0 || h.notes) && (
+              {h.type === 'profil' && h.auditChanges && h.auditChanges.length > 0 && (
+                <CardContent>
+                  <div className="space-y-1.5">
+                    {h.auditChanges.map(c => (
+                      <div key={c.field} className="flex items-center gap-2 text-[12px] flex-wrap">
+                        <span className="w-24 shrink-0 text-(--color-text-muted) font-medium">{FIELD_LABELS[c.field] ?? c.field}</span>
+                        <span className="text-(--color-text-faint) line-through">{formatAuditValue(c.field, c.from)}</span>
+                        <span className="text-(--color-text-faint)">→</span>
+                        <span className="text-(--color-text) font-semibold">{formatAuditValue(c.field, c.to)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              )}
+              {h.type !== 'profil' && (h.presta.length > 0 || h.notes) && (
                 <CardContent>
                   {h.presta.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">

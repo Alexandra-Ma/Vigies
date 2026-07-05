@@ -16,12 +16,6 @@ export interface Personne {
   lastSeen: string
 }
 
-export interface Prestation {
-  id: string
-  label: string
-  icon: string
-}
-
 export interface PersonneRencontree {
   tempId: string
   alias: string
@@ -113,6 +107,8 @@ export type {
   MesureCategorie,
   Mesure,
   MesureStatut,
+  PrestationCategorie,
+  Prestation,
   PersonneSituation,
   AuditLog,
   // Enums existants
@@ -122,7 +118,6 @@ export type {
   Origine,
   MesureType,
   SituationFamiliale,
-  HabitatInitial,
   ZoneStationnement,
   RessourceType,
   AccesDroits,
@@ -142,6 +137,7 @@ export type {
   JournalKind,
   // Enum nouveau
   AuditAction,
+  PrestationContexte,
 } from '@prisma/client'
 
 import type {

@@ -9,7 +9,6 @@ import { Card, CardHeader, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/Button'
 import { Avatar } from '@/components/ui/Avatar'
-import { PRESTATIONS } from '@/lib/data'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -76,6 +75,7 @@ function durationLabel(start: string | null, end: string | null): string | null 
 // ── EditForm ─────────────────────────────────────────────────────────────────
 
 type EditState = { services_provided: string[]; observations: string; location_specific: string }
+type PrestationOption = { id: string; label: string }
 
 function EditForm({
   rencontre,
@@ -90,6 +90,14 @@ function EditForm({
   const [observations, setObservations] = useState(rencontre.observations ?? '')
   const [location, setLocation] = useState(rencontre.location_specific ?? '')
   const [saving, setSaving] = useState(false)
+  const [prestations, setPrestations] = useState<PrestationOption[]>([])
+
+  useEffect(() => {
+    fetch('/api/prestations?context=maraude&active=true')
+      .then(r => r.json())
+      .then(data => setPrestations(Array.isArray(data) ? data : []))
+      .catch(() => setPrestations([]))
+  }, [])
 
   const toggleService = (s: string) =>
     setServices(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s])
@@ -109,7 +117,7 @@ function EditForm({
       <div>
         <p className="text-[12px] text-(--color-text-muted) font-semibold mb-2">Services fournis</p>
         <div className="flex flex-wrap gap-2">
-          {PRESTATIONS.map(p => {
+          {prestations.map(p => {
             const on = services.includes(p.label)
             return (
               <button

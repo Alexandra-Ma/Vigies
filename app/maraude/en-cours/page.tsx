@@ -7,7 +7,7 @@ import {
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
   Square, Users, Search, X, Pencil, Loader,
 } from 'lucide-react'
-import { PRESTATIONS, ZONES } from '@/lib/data'
+import { ZONES } from '@/lib/data'
 import type { Encounter } from '@/lib/types'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
@@ -54,6 +54,8 @@ type ApiPerson = {
   last_name: string | null
   description: string | null
 }
+
+type Prestation = { id: string; label: string; icon: string }
 
 function personApiLabel(p: ApiPerson): string {
   if (p.alias) return p.alias
@@ -125,6 +127,14 @@ function InteractionSheet({
   const [presta, setPresta] = useState<string[]>([])
   const [notes, setNotes] = useState('')
   const [zone, setZone] = useState(ZONES[0])
+  const [prestations, setPrestations] = useState<Prestation[]>([])
+
+  useEffect(() => {
+    fetch('/api/prestations?context=maraude&active=true')
+      .then(r => r.json())
+      .then(data => setPrestations(Array.isArray(data) ? data : []))
+      .catch(() => setPrestations([]))
+  }, [])
 
   useEffect(() => {
     if (!open) {
@@ -145,7 +155,7 @@ function InteractionSheet({
       setNoteSuivi(initialValues.noteSuivi ?? '')
       setPresta(
         initialValues.presta
-          .map(label => PRESTATIONS.find(p => p.label === label)?.id)
+          .map(label => prestations.find(p => p.label === label)?.id)
           .filter(Boolean) as string[]
       )
       setNotes(initialValues.notes ?? '')
@@ -232,7 +242,7 @@ function InteractionSheet({
       mesureType: mesureType || undefined,
       situationFamiliale: situationFamiliale || undefined,
       noteSuivi: noteSuivi || undefined,
-      presta: presta.map(id => PRESTATIONS.find(p => p.id === id)!.label),
+      presta: presta.map(id => prestations.find(p => p.id === id)?.label ?? id),
       notes,
       time,
       zone,
@@ -554,7 +564,7 @@ function InteractionSheet({
                   Prestations · {presta.length} sélectionnée{presta.length !== 1 ? 's' : ''}
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
-                  {PRESTATIONS.map(p => {
+                  {prestations.map(p => {
                     const Icon = ICON_MAP[p.icon]
                     const on = presta.includes(p.id)
                     return (

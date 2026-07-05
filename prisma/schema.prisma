@@ -46,20 +46,6 @@ enum SituationFamiliale {
   COUPLE_AVEC_ENFANT
 }
 
-enum HabitatInitial {
-  LOGEMENT_PUBLIC
-  LOGEMENT_ADOMA
-  LOGEMENT_PRIVE
-  HEBERGEMENT_TIERS
-  URGENCE
-  CHRS
-  CARAVANE
-  SQUAT
-  TENTE
-  BIDONVILLE
-  RUE
-}
-
 enum ZoneStationnement {
   PERPIGNAN
   PIA
@@ -324,19 +310,19 @@ model RessourceFinanciere {
 // ──────────────────────────────────────────────────────────
 
 model MesureTheme {
-  id           String   @id @default(uuid())
-  label        String   @unique
-  color        String?
-  is_published Boolean  @default(true)
+  id       String  @id @default(uuid())
+  label    String  @unique
+  color    String?
+  archived Boolean @default(false)
 
   categories MesureCategorie[]
 }
 
 model MesureCategorie {
-  id           String  @id @default(uuid())
-  label        String
-  theme_id     String
-  is_published Boolean @default(true)
+  id       String  @id @default(uuid())
+  label    String
+  theme_id String
+  archived Boolean @default(false)
 
   theme   MesureTheme @relation(fields: [theme_id], references: [id])
   mesures Mesure[]
@@ -358,6 +344,40 @@ model MesureStatut {
   is_published Boolean @default(true)
 
   accompagnements SuiviPersonneAccompagnement[]
+}
+
+// ──────────────────────────────────────────────────────────
+// Modèles – Référentiel prestations
+// ──────────────────────────────────────────────────────────
+
+enum PrestationContexte {
+  MARAUDE
+  CENTRE
+}
+
+model PrestationCategorie {
+  id         String   @id @default(uuid())
+  label      String   @unique
+  color      String
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  prestations Prestation[]
+}
+
+model Prestation {
+  id           String               @id @default(uuid())
+  label        String
+  icon         String
+  active       Boolean              @default(true)
+  contexts     PrestationContexte[]
+  categorie_id String
+  created_at   DateTime             @default(now())
+  updated_at   DateTime             @updatedAt
+
+  categorie PrestationCategorie @relation(fields: [categorie_id], references: [id])
+
+  @@index([categorie_id])
 }
 
 // ──────────────────────────────────────────────────────────
@@ -415,7 +435,7 @@ model Person {
 
   suivis_maraude SuiviMaraudePersonne[]
   rencontres     RencontrePersonne[]
-  center_visits  CenterVisit[]
+  center_visits  CenterVisitPerson[]
   social_actions SocialAction[]
   situation      PersonneSituation?
 }
@@ -557,7 +577,6 @@ model Maraude {
 
 model CenterVisit {
   id              Int      @id @default(autoincrement())
-  person_id       String
   visit_date      DateTime @default(now())
   request_object  String
   action_taken    String?
@@ -567,8 +586,18 @@ model CenterVisit {
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
-  person         Person         @relation(fields: [person_id], references: [id])
+  persons        CenterVisitPerson[]
   social_actions SocialAction[]
+}
+
+model CenterVisitPerson {
+  center_visit_id Int
+  person_id       String
+
+  center_visit CenterVisit @relation(fields: [center_visit_id], references: [id], onDelete: Cascade)
+  person       Person      @relation(fields: [person_id], references: [id])
+
+  @@id([center_visit_id, person_id])
 }
 
 model Rencontre {

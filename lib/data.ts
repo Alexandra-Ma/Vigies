@@ -1,35 +1,8 @@
-import type { Personne, Prestation, HistoriqueEntry, Venue, StatsHebdo } from './types'
+import type { Personne, HistoriqueEntry, Venue, StatsHebdo } from './types'
 
 export const ZONES = [
   'Perpignan Centre', 'Perpignan Est', 'Perpignan Nord',
   'Saint-Estève', 'Millas', 'Le Soler', 'Canet-en-Roussillon',
-]
-
-export const PRESTATIONS: Prestation[] = [
-  { id: 'cafe', label: 'Café', icon: 'Coffee' },
-  { id: 'couverture', label: 'Couverture', icon: 'BedDouble' },
-  { id: 'kit-hyg', label: 'Kit hygiène', icon: 'Sparkles' },
-  { id: 'douche', label: 'Douche', icon: 'Droplets' },
-  { id: 'repas', label: 'Repas chaud', icon: 'Utensils' },
-  { id: 'vetements', label: 'Vêtements', icon: 'Shirt' },
-  { id: 'medical', label: 'Soin médical', icon: 'Pill' },
-  { id: 'ecoute', label: 'Écoute', icon: 'Heart' },
-  { id: 'orient-115', label: 'Orientation 115', icon: 'Phone' },
-  { id: 'orient-csapa', label: 'Orientation CSAPA', icon: 'Compass' },
-  { id: 'admin', label: 'Aide admin', icon: 'FileText' },
-  { id: 'hebergement', label: 'Hébergement', icon: 'Home' },
-]
-
-export const OBJETS_ACCUEIL: Prestation[] = [
-  { id: 'admin', label: 'Administratif', icon: 'FileText' },
-  { id: 'douche', label: 'Douche', icon: 'Droplets' },
-  { id: 'courrier', label: 'Courrier', icon: 'Mail' },
-  { id: 'vestiaire', label: 'Vestiaire', icon: 'Shirt' },
-  { id: 'repas', label: 'Repas', icon: 'Utensils' },
-  { id: 'ecoute', label: 'Écoute', icon: 'Heart' },
-  { id: 'medical', label: 'Soin médical', icon: 'Pill' },
-  { id: 'orient', label: 'Orientation', icon: 'Compass' },
-  { id: 'premier', label: 'Premier accueil', icon: 'UserPlus' },
 ]
 
 export const TRANCHES_AGE = ['0-6', '7-15', '16-24', '25-39', '40-59', '60+'] as const
