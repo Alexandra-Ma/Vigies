@@ -1,9 +1,10 @@
 'use client'
-import { useState, useMemo, useEffect } from 'react'
-import { Search, Plus, X, Check, Settings } from 'lucide-react'
+import { useState, useMemo, useEffect, useRef } from 'react'
+import { Search, Plus, X, Check, Settings, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Switch } from '@/components/ui/Switch'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ThemeCard } from '@/components/ui/ThemeCard'
 import { COLOR_PALETTE as PALETTE } from '@/lib/color-palette'
 
 type Theme = { id: string; label: string; color: string | null }
@@ -81,7 +82,6 @@ function QuickCreate({ categories, onCreate }: { categories: Categorie[]; onCrea
   const [label, setLabel] = useState('')
   const [catId, setCatId] = useState(categories[0]?.id ?? '')
   const can = label.trim().length > 0 && catId !== ''
-  const cat = categories.find(c => c.id === catId)
 
   useEffect(() => { if (!catId && categories[0]) setCatId(categories[0].id) }, [categories, catId])
 
@@ -108,11 +108,8 @@ function QuickCreate({ categories, onCreate }: { categories: Categorie[]; onCrea
         </div>
         <div>
           <div className="text-[11px] font-semibold text-(--color-text-muted) mb-1">Sous-catégorie</div>
-          <select value={catId} onChange={e => setCatId(e.target.value)}
-            className="w-full h-9 px-2 rounded-lg bg-(--color-bg) text-(--color-text) text-[13px] outline-none focus:border-(--color-primary) transition-colors cursor-pointer"
-            style={{ border: `1.5px solid var(--color-border)`, borderLeftWidth: 6, borderLeftColor: cat?.theme.color ?? PALETTE[0] }}>
-            {categories.map(c => <option key={c.id} value={c.id}>{c.theme.label} › {c.label}</option>)}
-          </select>
+          <FilterDropdown fullWidth value={catId} onChange={setCatId}
+            options={categories.map(c => ({ id: c.id, label: `${c.theme.label} › ${c.label}`, color: c.theme.color }))} />
         </div>
         <div>
           <div className="text-[11px] text-transparent mb-1 select-none">·</div>
@@ -128,8 +125,59 @@ function QuickCreate({ categories, onCreate }: { categories: Categorie[]; onCrea
   )
 }
 
+function FilterDropdown({ value, onChange, options, allLabel, fullWidth }: {
+  value: string; onChange: (id: string) => void; options: { id: string; label: string; color: string | null }[]; allLabel?: string; fullWidth?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const selected = options.find(o => o.id === value)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+
+  return (
+    <div ref={ref} className={cn('relative', fullWidth && 'w-full')}>
+      <button type="button" onClick={() => setOpen(o => !o)} className={cn(
+        'h-9 pl-3 pr-8 rounded-lg border border-(--color-border) bg-(--color-bg) text-(--color-text) text-[13px] font-semibold outline-none focus:border-(--color-primary) transition-colors cursor-pointer inline-flex items-center gap-2',
+        fullWidth ? 'w-full' : 'min-w-45',
+      )}>
+        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: selected?.color ?? 'var(--color-text-faint)' }} />
+        <span className="truncate">{selected?.label ?? allLabel ?? ''}</span>
+        <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-(--color-text-muted) pointer-events-none" />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+4px)] z-30 min-w-full w-max max-h-72 overflow-y-auto bg-(--color-surface) border border-(--color-border) rounded-lg shadow-lg py-1">
+          {allLabel && (
+            <button onClick={() => { onChange('all'); setOpen(false) }} className={cn(
+              'w-full px-3 py-2 flex items-center gap-2 text-[13px] font-semibold text-left border-none bg-transparent cursor-pointer hover:bg-(--color-surface-alt) transition-colors',
+              value === 'all' ? 'text-(--color-primary)' : 'text-(--color-text)',
+            )}>
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--color-text-faint)' }} />
+              {allLabel}
+            </button>
+          )}
+          {options.map(o => (
+            <button key={o.id} onClick={() => { onChange(o.id); setOpen(false) }} className={cn(
+              'w-full px-3 py-2 flex items-center gap-2 text-[13px] font-semibold text-left border-none bg-transparent cursor-pointer hover:bg-(--color-surface-alt) transition-colors whitespace-nowrap',
+              value === o.id ? 'text-(--color-primary)' : 'text-(--color-text)',
+            )}>
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: o.color ?? 'var(--color-text-faint)' }} />
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function MesuresPage() {
   const [query, setQuery] = useState('')
+  const [themeFilter, setThemeFilter] = useState('all')
   const [catFilter, setCatFilter] = useState('all')
   const [editing, setEditing] = useState<Mesure | Partial<Mesure> | null>(null)
   const [confirmDel, setConfirmDel] = useState<Mesure | null>(null)
@@ -148,15 +196,34 @@ export default function MesuresPage() {
       .finally(() => setLoading(false))
   }, [])
 
+  const themes = useMemo(() => {
+    const seen = new Map<string, Theme>()
+    categories.forEach(c => { if (!seen.has(c.theme_id)) seen.set(c.theme_id, c.theme) })
+    return Array.from(seen.values())
+  }, [categories])
+
+  const subCategories = useMemo(
+    () => themeFilter === 'all' ? categories : categories.filter(c => c.theme_id === themeFilter),
+    [categories, themeFilter],
+  )
+
+  useEffect(() => {
+    if (catFilter !== 'all' && !subCategories.some(c => c.id === catFilter)) setCatFilter('all')
+  }, [subCategories, catFilter])
+
   const filtered = useMemo(() => mesures.filter(m => {
+    if (themeFilter !== 'all' && m.categorie.theme_id !== themeFilter) return false
     if (catFilter !== 'all' && m.categorie_id !== catFilter) return false
     if (!query.trim()) return true
     return m.label.toLowerCase().includes(query.toLowerCase())
-  }), [mesures, query, catFilter])
+  }), [mesures, query, catFilter, themeFilter])
 
   const grouped = useMemo(() => {
-    const g: Record<string, Mesure[]> = {}
-    filtered.forEach(m => { (g[m.categorie_id] = g[m.categorie_id] || []).push(m) })
+    const g: Record<string, Record<string, Mesure[]>> = {}
+    filtered.forEach(m => {
+      const byCat = g[m.categorie.theme_id] || (g[m.categorie.theme_id] = {})
+      ;(byCat[m.categorie_id] = byCat[m.categorie_id] || []).push(m)
+    })
     return g
   }, [filtered])
 
@@ -235,17 +302,10 @@ export default function MesuresPage() {
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Recherche mesure…"
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-(--color-border) bg-(--color-bg) text-(--color-text) text-[13px] outline-none focus:border-(--color-primary) transition-colors" />
           </div>
-          <span className="text-[12px] text-(--color-text-faint) font-semibold">Sous-catégorie :</span>
-          <button onClick={() => setCatFilter('all')} className={cn(
-            'px-3 py-1.5 rounded-md text-[12px] font-semibold border-none cursor-pointer transition-colors',
-            catFilter === 'all' ? 'bg-(--color-surface) text-(--color-text) shadow-sm' : 'bg-transparent text-(--color-text-muted) hover:text-(--color-text)',
-          )}>Toutes</button>
-          {categories.map(c => (
-            <button key={c.id} onClick={() => setCatFilter(c.id)} className="px-3 py-1.5 rounded-md text-[12px] font-semibold border-none cursor-pointer transition-colors inline-flex items-center gap-1.5"
-              style={catFilter === c.id ? { background: (c.theme.color ?? PALETTE[0]) + '22', color: c.theme.color ?? PALETTE[0], boxShadow: `inset 0 0 0 1.5px ${(c.theme.color ?? PALETTE[0])}66` } : { background: 'transparent', color: 'var(--color-text-muted)' }}>
-              <span className="w-2 h-2 rounded-full" style={{ background: c.theme.color ?? PALETTE[0] }} />{c.label}
-            </button>
-          ))}
+          <FilterDropdown value={themeFilter} onChange={setThemeFilter} allLabel="Toutes les catégories"
+            options={themes.map(t => ({ id: t.id, label: t.label, color: t.color }))} />
+          <FilterDropdown value={catFilter} onChange={setCatFilter} allLabel="Toutes les sous-catégories"
+            options={subCategories.map(c => ({ id: c.id, label: c.label, color: c.theme.color }))} />
         </div>
       </div>
 
@@ -255,44 +315,56 @@ export default function MesuresPage() {
 
         {loading && <div className="py-16 text-center text-(--color-text-muted) text-[13px]">Chargement…</div>}
 
-        {!loading && Object.entries(grouped).map(([catId, items]) => {
-          const cat = categories.find(c => c.id === catId)
-          if (!cat) return null
+        {!loading && themes.filter(t => grouped[t.id]).map(theme => {
+          const catsForTheme = categories.filter(c => c.theme_id === theme.id && grouped[theme.id][c.id])
+          const themeMesureCount = Object.values(grouped[theme.id]).reduce((sum, items) => sum + items.length, 0)
           return (
-            <div key={catId} className="mb-5">
-              <div className="flex items-center gap-2 mb-2.5">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ background: cat.theme.color ?? PALETTE[0] }} />
-                <h2 className="text-[14px] font-bold text-(--color-text) tracking-tight m-0">{cat.theme.label} › {cat.label}</h2>
-                <span className="text-[12px] text-(--color-text-muted)">{items.length} mesure{items.length > 1 ? 's' : ''}</span>
-              </div>
-              <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-                {items.map(m => (
-                  <div
-                    key={m.id}
-                    className="bg-(--color-surface) rounded-xl p-3.5 border border-(--color-border) flex items-center gap-3 transition-[border-color] hover:border-primary/40"
-                    style={{ opacity: m.archived ? 0.5 : 1 }}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-semibold text-(--color-text)">{m.label}</div>
-                      <div className="text-[11px] text-(--color-text-faint) mt-1 tabular-nums">
-                        {m._count.accompagnements} accompagnement{m._count.accompagnements !== 1 ? 's' : ''}
+            <ThemeCard key={theme.id} color={theme.color} label={theme.label}
+              meta={<>{themeMesureCount} mesure{themeMesureCount > 1 ? 's' : ''}</>}
+            >
+              {/* Sous-catégories */}
+              <div className="p-4 flex flex-col gap-4">
+                {catsForTheme.map(cat => {
+                  const items = grouped[theme.id][cat.id]
+                  return (
+                    <div key={cat.id}>
+                      <div className="flex items-center gap-2 mb-2.5">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: theme.color ?? PALETTE[0] }} />
+                        <h3 className="text-[13px] font-bold text-(--color-text) tracking-tight m-0">{cat.label}</h3>
+                        <span className="text-[11px] text-(--color-text-muted)">{items.length} mesure{items.length > 1 ? 's' : ''}</span>
+                      </div>
+                      <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+                        {items.map(m => (
+                          <div
+                            key={m.id}
+                            className="bg-(--color-bg) rounded-xl p-3.5 border border-(--color-border) flex items-center gap-3 transition-[border-color] hover:border-primary/40"
+                            style={{ opacity: m.archived ? 0.5 : 1 }}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[14px] font-semibold text-(--color-text)">{m.label}</div>
+                              <div className="text-[11px] text-(--color-text-faint) mt-1 tabular-nums">
+                                {m._count.accompagnements} accompagnement{m._count.accompagnements !== 1 ? 's' : ''}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Switch value={!m.archived} onChange={() => toggleArchived(m)} />
+                              <button onClick={() => setEditing(m)} title="Modifier"
+                                className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-primary-soft) hover:text-(--color-primary) transition-colors ml-1.5">
+                                <Settings size={14} />
+                              </button>
+                              <button onClick={() => { setDeleteError(null); setConfirmDel(m) }} title="Supprimer"
+                                className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-danger-soft) hover:text-(--color-danger) transition-colors">
+                                <X size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Switch value={!m.archived} onChange={() => toggleArchived(m)} />
-                      <button onClick={() => setEditing(m)} title="Modifier"
-                        className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-primary-soft) hover:text-(--color-primary) transition-colors ml-1.5">
-                        <Settings size={14} />
-                      </button>
-                      <button onClick={() => { setDeleteError(null); setConfirmDel(m) }} title="Supprimer"
-                        className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-danger-soft) hover:text-(--color-danger) transition-colors">
-                        <X size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
-            </div>
+            </ThemeCard>
           )
         })}
 

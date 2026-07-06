@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Switch } from '@/components/ui/Switch'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ColorPicker } from '@/components/ui/ColorPicker'
+import { ThemeCard } from '@/components/ui/ThemeCard'
 import { COLOR_PALETTE as PALETTE } from '@/lib/color-palette'
 
 type Theme = { id: string; label: string; color: string | null; archived: boolean; _count: { categories: number } }
@@ -214,8 +215,9 @@ export default function AccompagnementPage() {
       body: JSON.stringify({ label, color }),
     })
     if (!res.ok) return
-    const created = await res.json()
-    setThemes(prev => [...prev, { ...created, _count: { categories: 0 } }])
+    const { categories: newCats, ...theme } = await res.json()
+    setThemes(prev => [...prev, theme])
+    setCategories(prev => [...prev, ...newCats.map((c: Categorie) => ({ ...c, theme, _count: { mesures: 0 } }))])
   }
 
   const onSaveTheme = async (t: Partial<Theme>) => {
@@ -331,31 +333,24 @@ export default function AccompagnementPage() {
         {!loading && themes.map(theme => {
           const cats = categoriesByTheme[theme.id] ?? []
           return (
-            <div key={theme.id} className="bg-(--color-surface) rounded-2xl border border-(--color-border) overflow-hidden mb-4" style={{ opacity: theme.archived ? 0.5 : 1 }}>
-              {/* Theme row */}
-              <div className="flex items-center gap-3.5 px-4 py-3.5 border-b border-(--color-border) bg-(--color-surface-alt)">
-                <div className="w-[42px] h-[42px] rounded-xl flex items-center justify-center shrink-0" style={{ background: (theme.color ?? PALETTE[0]) + '22' }}>
-                  <div className="w-[18px] h-[18px] rounded-[5px]" style={{ background: theme.color ?? PALETTE[0] }} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[15px] font-bold text-(--color-text)">{theme.label}</div>
-                  <div className="text-[12px] text-(--color-text-muted) mt-0.5">
-                    {theme._count.categories} sous-catégorie{theme._count.categories !== 1 ? 's' : ''}
+            <ThemeCard key={theme.id} color={theme.color} label={theme.label} opacity={theme.archived ? 0.5 : 1}
+              meta={<>{theme._count.categories} sous-catégorie{theme._count.categories !== 1 ? 's' : ''}</>}
+              actions={
+                <>
+                  <Switch value={!theme.archived} onChange={() => toggleThemeArchived(theme)} />
+                  <div className="flex gap-0.5 ml-1.5">
+                    <button onClick={() => setEditingTheme(theme)} title="Modifier"
+                      className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-primary-soft) hover:text-(--color-primary) transition-colors">
+                      <Settings size={14} />
+                    </button>
+                    <button onClick={() => { setDeleteError(null); setConfirmDelTheme(theme) }} title="Supprimer"
+                      className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-danger-soft) hover:text-(--color-danger) transition-colors">
+                      <X size={14} />
+                    </button>
                   </div>
-                </div>
-                <Switch value={!theme.archived} onChange={() => toggleThemeArchived(theme)} />
-                <div className="flex gap-0.5 ml-1.5">
-                  <button onClick={() => setEditingTheme(theme)} title="Modifier"
-                    className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-primary-soft) hover:text-(--color-primary) transition-colors">
-                    <Settings size={14} />
-                  </button>
-                  <button onClick={() => { setDeleteError(null); setConfirmDelTheme(theme) }} title="Supprimer"
-                    className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-danger-soft) hover:text-(--color-danger) transition-colors">
-                    <X size={14} />
-                  </button>
-                </div>
-              </div>
-
+                </>
+              }
+            >
               {/* Sous-catégories */}
               {cats.map((c, i) => (
                 <div key={c.id} className={cn(
@@ -384,7 +379,7 @@ export default function AccompagnementPage() {
               ))}
 
               <QuickAddCategorie theme={theme} onCreate={onCreateCategorie} />
-            </div>
+            </ThemeCard>
           )
         })}
 

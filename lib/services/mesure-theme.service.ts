@@ -19,7 +19,10 @@ export async function getMesureThemeById(id: string) {
 }
 
 export async function createMesureTheme(data: CreateMesureThemeInput) {
-  return prisma.mesureTheme.create({ data })
+  return prisma.mesureTheme.create({
+    data: { ...data, categories: { create: [{ label: 'Général' }] } },
+    include: { categories: true, _count: { select: { categories: true } } },
+  })
 }
 
 export async function updateMesureTheme(id: string, data: UpdateMesureThemeInput) {

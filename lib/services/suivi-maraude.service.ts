@@ -246,6 +246,10 @@ export async function removePersonne(suiviId: string, personId: string) {
 
 // ── Accompagnement social ─────────────────────────────────
 
+const accompagnementInclude = {
+  mesure_ref: { include: { categorie: { include: { theme: true } } } },
+}
+
 async function assertPersonneExists(suiviId: string, personId: string) {
   const lien = await prisma.suiviMaraudePersonne.findUnique({
     where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
@@ -259,6 +263,7 @@ export async function listAccompagnement(suiviId: string, personId: string) {
   return prisma.suiviPersonneAccompagnement.findMany({
     where: { suivi_id: suiviId, person_id: personId },
     orderBy: { created_at: 'asc' },
+    include: accompagnementInclude,
   })
 }
 
@@ -268,17 +273,40 @@ export async function createAccompagnement(
   data: CreateAccompagnementInput,
 ) {
   await assertPersonneExists(suiviId, personId)
+  const mesure = await prisma.mesure.findUnique({ where: { id: data.mesure_id } })
+  if (!mesure || mesure.archived) throw new AppError(404, 'Mesure non trouvée')
   return prisma.suiviPersonneAccompagnement.create({
     data: {
       suivi_id: suiviId,
       person_id: personId,
-      theme: data.theme,
-      groupe: data.groupe,
-      mesure: data.mesure,
+      mesure_id: data.mesure_id,
       statut: data.statut ?? 'ENGAGEE',
       note: data.note ?? null,
     },
+    include: accompagnementInclude,
   })
+}
+
+async function findAccompagnementOrThrow(suiviId: string, personId: string, accompagnementId: string) {
+  const item = await prisma.suiviPersonneAccompagnement.findFirst({
+    where: { id: accompagnementId, suivi_id: suiviId, person_id: personId },
+    include: accompagnementInclude,
+  })
+  if (!item) throw new AppError(404, 'Accompagnement non trouvé')
+  return item
+}
+
+function assertNotArchived(item: { mesure_ref: { archived: boolean; categorie: { archived: boolean; theme: { archived: boolean } } } | null }) {
+  const m = item.mesure_ref
+  if (m && (m.archived || m.categorie.archived || m.categorie.theme.archived)) {
+    throw new AppError(409, 'Mesure archivée : consultation uniquement')
+  }
+}
+
+function assertRemovable(item: { statut: string; note: string | null }) {
+  if (item.statut !== 'ENGAGEE' || item.note?.trim()) {
+    throw new AppError(409, 'Impossible de retirer une mesure dont le statut a évolué ou qui comporte une note')
+  }
 }
 
 export async function updateAccompagnement(
@@ -288,16 +316,15 @@ export async function updateAccompagnement(
   data: UpdateAccompagnementInput,
 ) {
   await assertPersonneExists(suiviId, personId)
-  const item = await prisma.suiviPersonneAccompagnement.findFirst({
-    where: { id: accompagnementId, suivi_id: suiviId, person_id: personId },
-  })
-  if (!item) throw new AppError(404, 'Accompagnement non trouvé')
+  const item = await findAccompagnementOrThrow(suiviId, personId, accompagnementId)
+  assertNotArchived(item)
   return prisma.suiviPersonneAccompagnement.update({
     where: { id: accompagnementId },
     data: {
       ...(data.statut !== undefined && { statut: data.statut }),
       ...(data.note !== undefined && { note: data.note }),
     },
+    include: accompagnementInclude,
   })
 }
 
@@ -307,9 +334,8 @@ export async function deleteAccompagnement(
   accompagnementId: string,
 ) {
   await assertPersonneExists(suiviId, personId)
-  const item = await prisma.suiviPersonneAccompagnement.findFirst({
-    where: { id: accompagnementId, suivi_id: suiviId, person_id: personId },
-  })
-  if (!item) throw new AppError(404, 'Accompagnement non trouvé')
+  const item = await findAccompagnementOrThrow(suiviId, personId, accompagnementId)
+  assertNotArchived(item)
+  assertRemovable(item)
   await prisma.suiviPersonneAccompagnement.delete({ where: { id: accompagnementId } })
 }

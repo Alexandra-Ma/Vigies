@@ -20,10 +20,15 @@ function buildRail(prestaCount: number | null, catCount: number | null, accompag
       ],
     },
     {
-      group: 'Configuration',
+      group: 'Configuration Actes',
       items: [
         { href: '/admin/prestations',    label: 'Prestations',    icon: Heart,           count: prestaCount },
         { href: '/admin/categories',     label: 'Catégories',     icon: Filter,          count: catCount },
+      ],
+    },
+    {
+      group: 'Configuration Suivi',
+      items: [
         { href: '/admin/accompagnement', label: 'Accompagnement', icon: HeartHandshake,  count: accompagnementCount },
         { href: '/admin/mesures',        label: 'Mesures',        icon: ClipboardList,   count: mesureCount },
       ],

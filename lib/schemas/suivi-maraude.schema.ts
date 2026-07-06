@@ -19,7 +19,6 @@ import {
   InsertionOrientation,
   InsertionAide,
   LogementFinal,
-  AccompagnementTheme,
   AccompagnementStatut,
   JournalKind,
 } from '@prisma/client'
@@ -97,9 +96,7 @@ export const CreateJournalEntrySchema = z.object({
 // ── Accompagnement social ─────────────────────────────────
 
 export const CreateAccompagnementSchema = z.object({
-  theme: z.nativeEnum(AccompagnementTheme),
-  groupe: z.string().min(1),
-  mesure: z.string().min(1),
+  mesure_id: z.string().uuid(),
   statut: z.nativeEnum(AccompagnementStatut).optional(),
   note: z.string().nullable().optional(),
 })

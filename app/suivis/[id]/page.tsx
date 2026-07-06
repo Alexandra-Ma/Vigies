@@ -5,13 +5,13 @@ import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import {
   ChevronLeft, ChevronDown, Save, X, Calendar, Plus, Check,
-  FileText, BookOpen,
+  FileText, BookOpen, Lock,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
 import type {
-  AccompagnementTheme,
   AccompagnementStatut,
   JournalKind,
 } from '@prisma/client'
@@ -62,57 +62,19 @@ const RESSOURCE_TYPE_LABELS: Record<string, string> = {
 
 // ── Référentiel mesures d'accompagnement ─────────────────────
 
-type ThemeDef = {
-  id: AccompagnementTheme
-  label: string
-  color: string
-  groups: { id: string; label: string; items: string[] }[]
-}
+type MesureRef = { id: string; label: string }
+type CategorieRef = { id: string; label: string; mesures: MesureRef[] }
+type ThemeRef = { id: string; label: string; color: string | null; categories: CategorieRef[] }
 
-const THEMES: ThemeDef[] = [
-  {
-    id: 'SANTE', label: 'Santé', color: '#DC2626',
-    groups: [
-      { id: 'acces-droits', label: 'Accès aux droits', items: ['CPAM', 'RSI', 'MSA', 'CMUB', 'ACS', 'AME'] },
-      { id: 'acces-soins', label: 'Accès aux soins', items: ['Vaccination', 'Addiction', 'Secours exceptionnels', 'Bien-être'] },
-      { id: 'prevention', label: 'Prévention santé', items: ['CLAT', 'MDPH', 'SESSAD', 'PA/PH', 'PMI', 'Hygiène / salubrité / sécurité', 'ARS', 'Gestion pharmacie'] },
-    ],
-  },
-  {
-    id: 'ENFANCE', label: 'Mesure enfance', color: '#0891B2',
-    groups: [
-      { id: 'mesure', label: 'Type de mesure', items: ['Placement', 'Éducative'] },
-    ],
-  },
-  {
-    id: 'LOGEMENT', label: 'Logement · ASLL', color: '#7C3AED',
-    groups: [
-      { id: 'asll-projet', label: 'ASLL — Projet', items: ['Médiation', 'Habitat adapté PDALPD', 'Bailleurs publics', 'Bailleurs privés', 'Résidence préfectorale', 'DALO', 'DAHO', 'SIAO', 'PSA'] },
-      { id: 'asll-acces', label: 'ASLL — Accès', items: ['Médiation', 'CLAFI', 'Chantier école', 'Aide sociale', 'PIE', 'Assurance', 'ADL bail', 'ERDF/Eau'] },
-      { id: 'asll-maintien', label: 'ASLL — Maintien', items: ['Médiation', 'Apurement loyer', 'Apurement énergies', 'Appropriation logement', 'Appropriation quartier'] },
-    ],
-  },
-  {
-    id: 'MEDIATION', label: 'Médiation', color: '#D97706',
-    groups: [
-      { id: 'tiers', label: 'Tiers concerné', items: ['CA', 'CG', 'CPAM/RSI/RSA', 'MDPH', 'Caisse retraite', 'Pôle Emploi', 'Banque', 'Assurance', 'Centre des impôts', 'Aide juridictionnelle', 'Naturalisation', 'Préfecture', 'Autorités gestionnaires', 'Commune'] },
-      { id: 'finalite', label: 'Finalité', items: ['Régularisation de droits', 'Accès aux droits', 'Rappels de devoirs'] },
-    ],
-  },
-  {
-    id: 'BUDGET', label: 'Budget', color: '#059669',
-    groups: [
-      { id: 'actions', label: 'Actions', items: ['Normalisation bancaire', 'Épargne', 'Succession', 'Appropriation docs admin.', 'Aide au crédit', 'Recours OMP/PV', 'Résorption de dettes', 'Aides financières'] },
-    ],
-  },
-  {
-    id: 'INSERTION', label: 'Insertion', color: '#4F46E5',
-    groups: [
-      { id: 'orientation', label: 'Orientation', items: ['CG/CER', 'MLJ', 'Pôle Emploi', 'Chambre de commerce/AGRI', 'MDE'] },
-      { id: 'aides', label: 'Aides', items: ['CV & lettre de motivation', 'Aides aux déclarations'] },
-    ],
-  },
-]
+function findMesureContext(themes: ThemeRef[], mesureId: string) {
+  for (const theme of themes) {
+    for (const categorie of theme.categories) {
+      const mesure = categorie.mesures.find(m => m.id === mesureId)
+      if (mesure) return { theme, categorie, mesure }
+    }
+  }
+  return undefined
+}
 
 const STATUTS: { id: AccompagnementStatut; label: string; color: string }[] = [
   { id: 'ENGAGEE',   label: 'Engagée',   color: 'var(--color-primary)' },
@@ -167,13 +129,21 @@ type AccompagnementItem = {
   id: string
   suivi_id: string
   person_id: string
-  theme: AccompagnementTheme
-  groupe: string
-  mesure: string
+  mesure_id: string
+  mesure_ref: {
+    id: string
+    label: string
+    archived: boolean
+    categorie: { id: string; label: string; archived: boolean; theme: { id: string; label: string; color: string | null; archived: boolean } }
+  }
   statut: AccompagnementStatut
   note: string | null
   created_at: string
   updated_at: string
+}
+
+function isArchivedAccompagnement(item: AccompagnementItem): boolean {
+  return item.mesure_ref.archived || item.mesure_ref.categorie.archived || item.mesure_ref.categorie.theme.archived
 }
 
 type JournalEntry = {
@@ -183,7 +153,7 @@ type JournalEntry = {
   text: string
   icon: string | null
   theme_color: string | null
-  theme: AccompagnementTheme | null
+  theme: string | null
   person_label: string | null
   agent: string
   created_at: string
@@ -357,12 +327,16 @@ function MesurePill({ label, state, onEngage, onClickActive }: {
 }) {
   const statut = state ? STATUTS.find(s => s.id === state.statut) : null
   const isOn = !!state
+  const archived = !!state && isArchivedAccompagnement(state)
   return (
     <button
       type="button"
       onClick={isOn ? onClickActive : onEngage}
-      title={isOn ? `${statut?.label} — clic pour mettre à jour` : 'Engager cette mesure'}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors border"
+      title={isOn ? (archived ? `${statut?.label} — mesure archivée, consultation seule` : `${statut?.label} — clic pour mettre à jour`) : 'Engager cette mesure'}
+      className={cn(
+        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer transition-colors border',
+        archived && 'border-dashed opacity-70',
+      )}
       style={isOn ? {
         background: statut?.color + '15',
         borderColor: statut?.color,
@@ -374,7 +348,9 @@ function MesurePill({ label, state, onEngage, onClickActive }: {
       }}
     >
       {isOn ? (
-        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: statut?.color }} />
+        archived
+          ? <Lock size={10} className="shrink-0" />
+          : <span className="w-2 h-2 rounded-full shrink-0" style={{ background: statut?.color }} />
       ) : (
         <Plus size={11} className="opacity-50 shrink-0" />
       )}
@@ -384,41 +360,70 @@ function MesurePill({ label, state, onEngage, onClickActive }: {
   )
 }
 
-// ── Matrice accompagnement (par personne) ─────────────────────
+// Injecte dans le référentiel actif les mesures archivées déjà actionnées, pour qu'elles restent consultables.
+function withArchivedMesures(themes: ThemeRef[], accompagnements: AccompagnementItem[], personId: string): ThemeRef[] {
+  const merged = themes.map(t => ({ ...t, categories: t.categories.map(c => ({ ...c, mesures: [...c.mesures] })) }))
 
-function AccompagnementMatrix({ personId, accompagnements, onEngage, onClickActive }: {
+  accompagnements
+    .filter(a => a.person_id === personId && isArchivedAccompagnement(a))
+    .forEach(a => {
+      const { mesure_ref: m } = a
+      let theme = merged.find(t => t.id === m.categorie.theme.id)
+      if (!theme) {
+        theme = { id: m.categorie.theme.id, label: m.categorie.theme.label, color: m.categorie.theme.color, categories: [] }
+        merged.push(theme)
+      }
+      let categorie = theme.categories.find(c => c.id === m.categorie.id)
+      if (!categorie) {
+        categorie = { id: m.categorie.id, label: m.categorie.label, mesures: [] }
+        theme.categories.push(categorie)
+      }
+      if (!categorie.mesures.some(x => x.id === m.id)) categorie.mesures.push({ id: m.id, label: m.label })
+    })
+
+  return merged
+}
+
+function AccompagnementMatrix({ personId, themes: activeThemes, accompagnements, onEngage, onClickActive }: {
   personId: string
+  themes: ThemeRef[]
   accompagnements: AccompagnementItem[]
-  onEngage: (theme: AccompagnementTheme, groupe: string, mesure: string) => void
+  onEngage: (mesureId: string) => void
   onClickActive: (item: AccompagnementItem) => void
 }) {
-  const [activeTheme, setActiveTheme] = useState<AccompagnementTheme>('SANTE')
-  const theme = THEMES.find(t => t.id === activeTheme)!
+  const [activeThemeId, setActiveThemeId] = useState<string | null>(null)
+  const themes = useMemo(() => withArchivedMesures(activeThemes, accompagnements, personId), [activeThemes, accompagnements, personId])
+  const theme = themes.find(t => t.id === activeThemeId) ?? themes[0]
 
   const countByTheme = useMemo(() => {
     const c: Record<string, number> = {}
-    THEMES.forEach(t => {
-      c[t.id] = accompagnements.filter(a => a.person_id === personId && a.theme === t.id).length
+    themes.forEach(t => {
+      c[t.id] = accompagnements.filter(a => a.person_id === personId && a.mesure_ref.categorie.theme.id === t.id).length
     })
     return c
-  }, [accompagnements, personId])
+  }, [themes, accompagnements, personId])
 
-  const findItem = (groupe: string, mesure: string) =>
-    accompagnements.find(a => a.person_id === personId && a.theme === activeTheme && a.groupe === groupe && a.mesure === mesure)
+  const findItem = (mesureId: string) =>
+    accompagnements.find(a => a.person_id === personId && a.mesure_ref.id === mesureId)
+
+  if (!theme) {
+    return <p className="text-[12px] text-(--color-text-muted)">Aucune catégorie d'accompagnement configurée.</p>
+  }
 
   return (
     <div>
       <div className="flex flex-wrap gap-1.5 mb-3">
-        {THEMES.map(t => {
-          const on = activeTheme === t.id
+        {themes.map(t => {
+          const on = theme.id === t.id
           const n = countByTheme[t.id] ?? 0
+          const color = t.color ?? 'var(--color-text-muted)'
           return (
-            <button key={t.id} type="button" onClick={() => setActiveTheme(t.id)}
+            <button key={t.id} type="button" onClick={() => setActiveThemeId(t.id)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold cursor-pointer border transition-colors"
               style={on ? {
-                background: t.color + '15',
-                borderColor: t.color,
-                color: t.color,
+                background: color + '15',
+                borderColor: color,
+                color: color,
               } : {
                 background: 'var(--color-surface)',
                 borderColor: 'var(--color-border)',
@@ -428,7 +433,7 @@ function AccompagnementMatrix({ personId, accompagnements, onEngage, onClickActi
               {t.label}
               {n > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold"
-                  style={{ background: on ? t.color : 'var(--color-surface-alt)', color: on ? '#fff' : 'var(--color-text-muted)' }}>
+                  style={{ background: on ? color : 'var(--color-surface-alt)', color: on ? '#fff' : 'var(--color-text-muted)' }}>
                   {n}
                 </span>
               )}
@@ -438,27 +443,27 @@ function AccompagnementMatrix({ personId, accompagnements, onEngage, onClickActi
       </div>
 
       <div className="space-y-3">
-        {theme.groups.map((g, gi) => (
-          <div key={g.id}>
+        {theme.categories.map((cat, gi) => (
+          <div key={cat.id}>
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: theme.color }} />
-              <span className="text-[11px] font-bold text-(--color-text) uppercase tracking-wide">{g.label}</span>
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: theme.color ?? 'var(--color-text-muted)' }} />
+              <span className="text-[11px] font-bold text-(--color-text) uppercase tracking-wide">{cat.label}</span>
               <div className="flex-1 h-px bg-(--color-border)" />
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {g.items.map(item => (
-                <MesurePill key={`${g.id}-${item}`}
-                  label={item}
-                  state={findItem(g.id, item)}
-                  onEngage={() => onEngage(theme.id, g.id, item)}
+              {cat.mesures.map(mesure => (
+                <MesurePill key={mesure.id}
+                  label={mesure.label}
+                  state={findItem(mesure.id)}
+                  onEngage={() => onEngage(mesure.id)}
                   onClickActive={() => {
-                    const found = findItem(g.id, item)
+                    const found = findItem(mesure.id)
                     if (found) onClickActive(found)
                   }}
                 />
               ))}
             </div>
-            {gi < theme.groups.length - 1 && <div className="mt-3" />}
+            {gi < theme.categories.length - 1 && <div className="mt-3" />}
           </div>
         ))}
       </div>
@@ -477,7 +482,10 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
 }) {
   const [statut, setStatut] = useState<AccompagnementStatut>(item.statut)
   const [note, setNote] = useState(item.note ?? '')
-  const theme = THEMES.find(t => t.id === item.theme)!
+  const theme = item.mesure_ref.categorie.theme
+  const themeColor = theme.color ?? 'var(--color-text-muted)'
+  const readOnly = isArchivedAccompagnement(item)
+  const canRemove = item.statut === 'ENGAGEE' && !item.note?.trim()
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex">
@@ -485,14 +493,14 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
       <div className="relative ml-auto w-full max-w-sm sm:max-w-md h-full bg-(--color-surface) flex flex-col shadow-2xl">
         <div className="flex items-center gap-3 px-5 py-4 border-b border-(--color-border)">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: theme.color + '22', color: theme.color }}>
+            style={{ background: themeColor + '22', color: themeColor }}>
             <FileText size={16} />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[10px] font-bold text-(--color-text-faint) uppercase tracking-wider">
-              {personLabelProp ? `${personLabelProp} · ` : ''}{theme.label} › {item.groupe}
+              {personLabelProp ? `${personLabelProp} · ` : ''}{theme.label} › {item.mesure_ref.categorie.label}
             </p>
-            <p className="text-[16px] font-bold text-(--color-text) leading-tight">{item.mesure}</p>
+            <p className="text-[16px] font-bold text-(--color-text) leading-tight">{item.mesure_ref.label}</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-(--color-text-muted) hover:bg-(--color-surface-alt) cursor-pointer">
             <X size={16} />
@@ -500,14 +508,23 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {readOnly && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-(--color-surface-alt) text-[12px] font-semibold text-(--color-text-muted)">
+              <Lock size={13} className="shrink-0" />
+              Mesure archivée — consultation uniquement
+            </div>
+          )}
           <div>
             <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-2">Statut</p>
             <div className="flex flex-wrap gap-2">
               {STATUTS.map(s => {
                 const on = statut === s.id
                 return (
-                  <button key={s.id} type="button" onClick={() => setStatut(s.id)}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer border transition-colors"
+                  <button key={s.id} type="button" disabled={readOnly} onClick={() => setStatut(s.id)}
+                    className={cn(
+                      'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors',
+                      readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                    )}
                     style={on ? {
                       background: s.color + '15', borderColor: s.color, color: s.color,
                     } : {
@@ -523,7 +540,7 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
           </div>
           <div>
             <Label className="mb-1.5 block">Note d&apos;accompagnement</Label>
-            <Textarea value={note} onChange={e => setNote(e.target.value)}
+            <Textarea value={note} onChange={e => setNote(e.target.value)} disabled={readOnly}
               placeholder="Précisions, démarches en cours, prochaine étape…" rows={4} />
           </div>
           <div className="p-3 rounded-xl border border-(--color-border) bg-(--color-surface-alt) text-[12px]">
@@ -533,10 +550,19 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
         </div>
 
         <div className="flex gap-2 px-5 py-4 border-t border-(--color-border) bg-(--color-surface)">
-          <Button variant="danger" size="sm" icon={<X size={14} />} onClick={onRemove}>Retirer</Button>
-          <div className="flex-1" />
-          <Button variant="secondary" size="sm" onClick={onClose}>Annuler</Button>
-          <Button size="sm" icon={<Check size={14} />} onClick={() => onUpdate(statut, note)}>Enregistrer</Button>
+          {readOnly ? (
+            <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">Fermer</Button>
+          ) : (
+            <>
+              <Button variant="danger" size="sm" icon={<X size={14} />} onClick={onRemove} disabled={!canRemove}
+                title={canRemove ? undefined : 'Impossible de retirer : le statut a évolué ou une note a été ajoutée'}>
+                Retirer
+              </Button>
+              <div className="flex-1" />
+              <Button variant="secondary" size="sm" onClick={onClose}>Annuler</Button>
+              <Button size="sm" icon={<Check size={14} />} onClick={() => onUpdate(statut, note)}>Enregistrer</Button>
+            </>
+          )}
         </div>
       </div>
     </div>,
@@ -546,12 +572,13 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
 
 // ── PersonneOnglet ─────────────────────────────────────────────
 
-function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
+function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
   p: SuiviPersonne
   suiviId: string
   isMock: boolean
   logements: ReferentielItem[]
   ressources: ReferentielItem[]
+  themes: ThemeRef[]
   accompagnements: AccompagnementItem[]
   onAccompagnementAdd: (item: AccompagnementItem) => void
   onAccompagnementUpdate: (id: string, data: Partial<AccompagnementItem>) => void
@@ -677,20 +704,23 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
     } finally { setSavingFin(false) }
   }
 
-  const handleEngage = async (theme: AccompagnementTheme, groupe: string, mesure: string) => {
+  const handleEngage = async (mesureId: string) => {
+    const ctx = findMesureContext(themes, mesureId)
+    if (!ctx) return
     const now = new Date().toISOString()
     const localItem: AccompagnementItem = {
       id: crypto.randomUUID(), suivi_id: suiviId, person_id: p.person_id,
-      theme, groupe, mesure, statut: 'ENGAGEE', note: null,
+      mesure_id: mesureId,
+      mesure_ref: { id: ctx.mesure.id, label: ctx.mesure.label, archived: false, categorie: { id: ctx.categorie.id, label: ctx.categorie.label, archived: false, theme: { id: ctx.theme.id, label: ctx.theme.label, color: ctx.theme.color, archived: false } } },
+      statut: 'ENGAGEE', note: null,
       created_at: now, updated_at: now,
     }
-    const themeDef = THEMES.find(t => t.id === theme)
     const journalPayload = {
       kind: 'MESURE' as const,
-      text: `${label} · Mesure engagée · ${themeDef?.label} › ${groupe} · ${mesure}`,
+      text: `${label} · Mesure engagée · ${ctx.theme.label} › ${ctx.categorie.label} · ${ctx.mesure.label}`,
       icon: 'FileText',
-      theme_color: themeDef?.color ?? null,
-      theme: theme as AccompagnementTheme,
+      theme_color: ctx.theme.color,
+      theme: ctx.theme.id,
       person_label: label,
     }
     if (isMock) {
@@ -701,7 +731,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
     const res = await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ theme, groupe, mesure }),
+      body: JSON.stringify({ mesure_id: mesureId }),
     })
     const item: AccompagnementItem = res.ok ? await res.json() : localItem
     onAccompagnementAdd(item)
@@ -714,13 +744,13 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
     onAccompagnementUpdate(popoverItem.id, { statut, note: note || null })
     if (statut !== popoverItem.statut) {
       const statutLabel = STATUTS.find(s => s.id === statut)?.label
-      const themeDef = THEMES.find(t => t.id === popoverItem.theme)
+      const theme = popoverItem.mesure_ref.categorie.theme
       const journalPayload = {
         kind: 'STATUS' as const,
-        text: `${label} · Statut → ${statutLabel} · ${themeDef?.label} › ${popoverItem.mesure}${note.trim() ? `\n${note.trim()}` : ''}`,
+        text: `${label} · Statut → ${statutLabel} · ${theme.label} › ${popoverItem.mesure_ref.label}${note.trim() ? `\n${note.trim()}` : ''}`,
         icon: 'Check',
-        theme_color: themeDef?.color ?? null,
-        theme: (popoverItem.theme ?? null) as AccompagnementTheme | null,
+        theme_color: theme.color,
+        theme: theme.id,
         person_label: label,
       }
       onJournalAdd(journalPayload)
@@ -742,24 +772,30 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
 
   const handleRemove = async () => {
     if (!popoverItem) return
-    onAccompagnementRemove(popoverItem.id)
-    const themeDef = THEMES.find(t => t.id === popoverItem.theme)
+    if (popoverItem.statut !== 'ENGAGEE' || popoverItem.note?.trim()) return
+    const theme = popoverItem.mesure_ref.categorie.theme
     const journalPayload = {
       kind: 'STATUS' as const,
-      text: `${label} · Mesure retirée · ${themeDef?.label} › ${popoverItem.mesure}`,
+      text: `${label} · Mesure retirée · ${theme.label} › ${popoverItem.mesure_ref.label}`,
       icon: 'X',
-      theme_color: themeDef?.color ?? null,
-      theme: (popoverItem.theme ?? null) as AccompagnementTheme | null,
+      theme_color: theme.color,
+      theme: theme.id,
       person_label: label,
     }
-    onJournalAdd(journalPayload)
-    if (!isMock) {
-      const res = await fetch(
-        `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${popoverItem.id}`,
-        { method: 'DELETE' }
-      )
-      if (res.ok) await addJournalEntryApi(suiviId, journalPayload)
+    if (isMock) {
+      onAccompagnementRemove(popoverItem.id)
+      onJournalAdd(journalPayload)
+      setPopoverItem(null)
+      return
     }
+    const res = await fetch(
+      `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${popoverItem.id}`,
+      { method: 'DELETE' }
+    )
+    if (!res.ok) return
+    onAccompagnementRemove(popoverItem.id)
+    onJournalAdd(journalPayload)
+    await addJournalEntryApi(suiviId, journalPayload)
     setPopoverItem(null)
   }
 
@@ -834,6 +870,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
       >
         <AccompagnementMatrix
           personId={p.person_id}
+          themes={themes}
           accompagnements={accompagnements}
           onEngage={handleEngage}
           onClickActive={setPopoverItem}
@@ -895,17 +932,18 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, accompagnem
 
 // ── Journal de bord ───────────────────────────────────────────
 
-function JournalBord({ entries, suiviId, onAdd }: {
+function JournalBord({ entries, suiviId, themes, onAdd }: {
   entries: JournalEntry[]
   suiviId: string
+  themes: ThemeRef[]
   onAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => void
 }) {
   const [kindFilter, setKindFilter] = useState<'all' | JournalKind>('all')
-  const [themeFilters, setThemeFilters] = useState<Set<AccompagnementTheme>>(new Set())
+  const [themeFilters, setThemeFilters] = useState<Set<string>>(new Set())
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  function toggleTheme(id: AccompagnementTheme) {
+  function toggleTheme(id: string) {
     setThemeFilters(prev => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -973,15 +1011,16 @@ function JournalBord({ entries, suiviId, onAdd }: {
             >
               Tous
             </button>
-            {THEMES.map(t => {
+            {themes.map(t => {
               const on = themeFilters.has(t.id)
+              const color = t.color ?? 'var(--color-text-muted)'
               return (
                 <button key={t.id} type="button" onClick={() => toggleTheme(t.id)}
                   className="px-2 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition-colors border"
                   style={on ? {
-                    background: t.color,
+                    background: color,
                     color: '#fff',
-                    borderColor: t.color,
+                    borderColor: color,
                   } : {
                     background: 'transparent',
                     color: 'var(--color-text-muted)',
@@ -1093,7 +1132,7 @@ async function addJournalEntryApi(suiviId: string, entry: {
   text: string
   icon: string | null
   theme_color: string | null
-  theme: AccompagnementTheme | null
+  theme: string | null
   person_label: string | null
 }) {
   await fetch(`/api/suivis/${suiviId}/journal`, {
@@ -1144,13 +1183,20 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
   },
 }
 
+function mockMesureRef(themeId: string, themeLabel: string, themeColor: string, categorieLabel: string, mesureLabel: string) {
+  return {
+    id: `${themeId}-${mesureLabel}`, label: mesureLabel, archived: false,
+    categorie: { id: `${themeId}-cat`, label: categorieLabel, archived: false, theme: { id: themeId, label: themeLabel, color: themeColor, archived: false } },
+  }
+}
+
 const MOCK_ACCOMPAGNEMENTS: Record<string, AccompagnementItem[]> = {
   'mock-2': [
-    { id: 'a1', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'acces-droits', mesure: 'CPAM', statut: 'EN_COURS', note: 'CMU déposée le 12/02. En attente de confirmation.', created_at: '2025-01-20T10:00:00.000Z', updated_at: '2025-02-12T09:30:00.000Z' },
-    { id: 'a2', suivi_id: 'mock-2', person_id: 'p2', theme: 'SANTE', groupe: 'acces-droits', mesure: 'AME', statut: 'TERMINEE', note: 'AME obtenue pour les 3 enfants.', created_at: '2025-01-20T10:05:00.000Z', updated_at: '2025-02-28T14:00:00.000Z' },
-    { id: 'a3', suivi_id: 'mock-2', person_id: 'p2', theme: 'LOGEMENT', groupe: 'asll-projet', mesure: 'SIAO', statut: 'EN_COURS', note: 'Demande SIAO déposée le 05/02.', created_at: '2025-02-05T09:00:00.000Z', updated_at: '2025-02-10T10:00:00.000Z' },
-    { id: 'a4', suivi_id: 'mock-2', person_id: 'p3', theme: 'INSERTION', groupe: 'orientation', mesure: 'MLJ', statut: 'EN_COURS', note: 'Accompagnement vers formation soudure.', created_at: '2025-01-22T14:00:00.000Z', updated_at: '2025-03-01T09:00:00.000Z' },
-    { id: 'a5', suivi_id: 'mock-2', person_id: 'p3', theme: 'MEDIATION', groupe: 'tiers', mesure: 'Préfecture', statut: 'EN_COURS', note: 'Dossier déposé le 15/02. Audition prévue avril.', created_at: '2025-02-15T11:00:00.000Z', updated_at: '2025-02-15T11:00:00.000Z' },
+    { id: 'a1', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-sante-cpam', mesure_ref: mockMesureRef('mock-sante', 'Santé', '#DC2626', 'Accès aux droits', 'CPAM'), statut: 'EN_COURS', note: 'CMU déposée le 12/02. En attente de confirmation.', created_at: '2025-01-20T10:00:00.000Z', updated_at: '2025-02-12T09:30:00.000Z' },
+    { id: 'a2', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-sante-ame', mesure_ref: mockMesureRef('mock-sante', 'Santé', '#DC2626', 'Accès aux droits', 'AME'), statut: 'TERMINEE', note: 'AME obtenue pour les 3 enfants.', created_at: '2025-01-20T10:05:00.000Z', updated_at: '2025-02-28T14:00:00.000Z' },
+    { id: 'a3', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-logement-siao', mesure_ref: mockMesureRef('mock-logement', 'Logement · ASLL', '#7C3AED', 'ASLL — Projet', 'SIAO'), statut: 'EN_COURS', note: 'Demande SIAO déposée le 05/02.', created_at: '2025-02-05T09:00:00.000Z', updated_at: '2025-02-10T10:00:00.000Z' },
+    { id: 'a4', suivi_id: 'mock-2', person_id: 'p3', mesure_id: 'mock-insertion-mlj', mesure_ref: mockMesureRef('mock-insertion', 'Insertion', '#4F46E5', 'Orientation', 'MLJ'), statut: 'EN_COURS', note: 'Accompagnement vers formation soudure.', created_at: '2025-01-22T14:00:00.000Z', updated_at: '2025-03-01T09:00:00.000Z' },
+    { id: 'a5', suivi_id: 'mock-2', person_id: 'p3', mesure_id: 'mock-mediation-prefecture', mesure_ref: mockMesureRef('mock-mediation', 'Médiation', '#D97706', 'Tiers concerné', 'Préfecture'), statut: 'EN_COURS', note: 'Dossier déposé le 15/02. Audition prévue avril.', created_at: '2025-02-15T11:00:00.000Z', updated_at: '2025-02-15T11:00:00.000Z' },
   ],
 }
 
@@ -1192,6 +1238,7 @@ export default function SuiviDetailPage() {
   // Référentiels
   const [logements, setLogements] = useState<ReferentielItem[]>([])
   const [ressources, setRessources] = useState<ReferentielItem[]>([])
+  const [themes, setThemes] = useState<ThemeRef[]>([])
 
   const isMock = id?.startsWith('mock-') ?? false
 
@@ -1205,6 +1252,10 @@ export default function SuiviDetailPage() {
     fetch('/api/referentiels/ressources')
       .then(r => r.ok ? r.json() : [])
       .then(setRessources)
+      .catch(() => {})
+    fetch('/api/referentiels/mesures')
+      .then(r => r.ok ? r.json() : [])
+      .then(setThemes)
       .catch(() => {})
   }, [isMock])
 
@@ -1420,6 +1471,7 @@ export default function SuiviDetailPage() {
                 isMock={isMock}
                 logements={logements}
                 ressources={ressources}
+                themes={themes}
                 accompagnements={accompagnements}
                 onAccompagnementAdd={item => setAccompagnements(prev => [...prev, item])}
                 onAccompagnementUpdate={(itemId, data) => setAccompagnements(prev => prev.map(a => a.id === itemId ? { ...a, ...data } : a))}
@@ -1442,7 +1494,7 @@ export default function SuiviDetailPage() {
 
         {/* Colonne droite — Journal (desktop uniquement) */}
         <div className="hidden lg:flex flex-col border-l border-(--color-border) bg-(--color-surface) lg:h-full">
-          <JournalBord entries={journal} suiviId={suivi.id} onAdd={handleJournalAdd} />
+          <JournalBord entries={journal} suiviId={suivi.id} themes={themes} onAdd={handleJournalAdd} />
         </div>
       </div>
 
@@ -1475,7 +1527,7 @@ export default function SuiviDetailPage() {
               </button>
             </div>
             <div className="flex-1 min-h-0">
-              <JournalBord entries={journal} suiviId={suivi.id} onAdd={handleJournalAdd} />
+              <JournalBord entries={journal} suiviId={suivi.id} themes={themes} onAdd={handleJournalAdd} />
             </div>
           </div>
         </div>

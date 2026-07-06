@@ -26,7 +26,10 @@ async function assertCategorieExists(categorie_id: string) {
 
 export async function createMesure(data: CreateMesureInput) {
   await assertCategorieExists(data.categorie_id)
-  return prisma.mesure.create({ data, include: { categorie: { include: { theme: true } } } })
+  return prisma.mesure.create({
+    data,
+    include: { categorie: { include: { theme: true } }, _count: { select: { accompagnements: true } } },
+  })
 }
 
 export async function updateMesure(id: string, data: UpdateMesureInput) {

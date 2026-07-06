@@ -539,9 +539,9 @@ model SuiviPersonneAccompagnement {
   id               String               @id @default(uuid())
   suivi_id         String
   person_id        String
-  theme            AccompagnementTheme
-  groupe           String
-  mesure           String
+  theme            AccompagnementTheme?
+  groupe           String?
+  mesure           String?
   statut           AccompagnementStatut @default(ENGAGEE)
   note             String?
   mesure_id        String?
