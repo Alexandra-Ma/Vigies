@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useMemo } from 'react'
-import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList } from 'lucide-react'
+import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList, Map, Home, Users2, Wallet } from 'lucide-react'
 import { ADMIN_USERS, ADMIN_ROLES } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
 import type { LucideIcon } from 'lucide-react'
@@ -10,7 +10,17 @@ import type { LucideIcon } from 'lucide-react'
 type RailItem = { href: string; label: string; icon: LucideIcon; count: number | null }
 type RailGroup = { group: string; items: RailItem[] }
 
-function buildRail(prestaCount: number | null, catCount: number | null, accompagnementCount: number | null, mesureCount: number | null): RailGroup[] {
+function buildRail(
+  prestaCount: number | null,
+  catCount: number | null,
+  accompagnementCount: number | null,
+  mesureCount: number | null,
+  typeMaraudeCount: number | null,
+  trancheAgeCount: number | null,
+  situationFamilialeCount: number | null,
+  logementCount: number | null,
+  ressourceFinanciereCount: number | null,
+): RailGroup[] {
   return [
     {
       group: 'Comptes',
@@ -31,6 +41,16 @@ function buildRail(prestaCount: number | null, catCount: number | null, accompag
       items: [
         { href: '/admin/accompagnement', label: 'Accompagnement', icon: HeartHandshake,  count: accompagnementCount },
         { href: '/admin/mesures',        label: 'Mesures',        icon: ClipboardList,   count: mesureCount },
+        { href: '/admin/types-maraude',  label: 'Types de maraude', icon: Map,           count: typeMaraudeCount },
+      ],
+    },
+    {
+      group: 'Configuration Personne',
+      items: [
+        { href: '/admin/tranches-age',          label: "Tranches d'âge",       icon: Users2,  count: trancheAgeCount },
+        { href: '/admin/situations-familiales', label: 'Situations familiales', icon: Users2, count: situationFamilialeCount },
+        { href: '/admin/logements',             label: 'Logements',            icon: Home,    count: logementCount },
+        { href: '/admin/ressources-financieres', label: 'Ressources financières', icon: Wallet, count: ressourceFinanciereCount },
       ],
     },
     {
@@ -49,17 +69,30 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [catCount, setCatCount] = useState<number | null>(null)
   const [accompagnementCount, setAccompagnementCount] = useState<number | null>(null)
   const [mesureCount, setMesureCount] = useState<number | null>(null)
+  const [typeMaraudeCount, setTypeMaraudeCount] = useState<number | null>(null)
+  const [trancheAgeCount, setTrancheAgeCount] = useState<number | null>(null)
+  const [situationFamilialeCount, setSituationFamilialeCount] = useState<number | null>(null)
+  const [logementCount, setLogementCount] = useState<number | null>(null)
+  const [ressourceFinanciereCount, setRessourceFinanciereCount] = useState<number | null>(null)
 
   useEffect(() => {
     fetch('/api/prestations').then(r => r.json()).then(p => setPrestaCount(p.length)).catch(() => setPrestaCount(0))
     fetch('/api/prestation-categories').then(r => r.json()).then(c => setCatCount(c.length)).catch(() => setCatCount(0))
     fetch('/api/mesure-themes').then(r => r.json()).then(t => setAccompagnementCount(t.length)).catch(() => setAccompagnementCount(0))
     fetch('/api/mesures').then(r => r.json()).then(m => setMesureCount(m.length)).catch(() => setMesureCount(0))
+    fetch('/api/types-maraude').then(r => r.json()).then(t => setTypeMaraudeCount(t.length)).catch(() => setTypeMaraudeCount(0))
+    fetch('/api/tranches-age').then(r => r.json()).then(t => setTrancheAgeCount(t.length)).catch(() => setTrancheAgeCount(0))
+    fetch('/api/situations-familiales').then(r => r.json()).then(s => setSituationFamilialeCount(s.length)).catch(() => setSituationFamilialeCount(0))
+    fetch('/api/logements').then(r => r.json()).then(l => setLogementCount(l.length)).catch(() => setLogementCount(0))
+    fetch('/api/ressources-financieres').then(r => r.json()).then(r2 => setRessourceFinanciereCount(r2.length)).catch(() => setRessourceFinanciereCount(0))
   }, [])
 
   const RAIL = useMemo(
-    () => buildRail(prestaCount, catCount, accompagnementCount, mesureCount),
-    [prestaCount, catCount, accompagnementCount, mesureCount],
+    () => buildRail(
+      prestaCount, catCount, accompagnementCount, mesureCount,
+      typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount,
+    ),
+    [prestaCount, catCount, accompagnementCount, mesureCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount],
   )
   const currentItem = RAIL.flatMap(g => g.items).find(item => item.href === pathname)
 

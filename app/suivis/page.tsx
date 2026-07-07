@@ -6,12 +6,6 @@ import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/Button'
 
-const MESURE_LABELS: Record<string, string> = {
-  JEUNES_MARAUDE_MIXTE: 'Jeunes maraude mixte',
-  FAMILLE_MARAUDE_MIXTE: 'Famille maraude mixte',
-  EMR: 'EMR',
-}
-
 type PersonneResume = {
   person_id: string
   person: { id: string; alias: string | null; first_name: string | null; last_name: string | null }
@@ -21,7 +15,7 @@ type SuiviResume = {
   id: string
   date_debut: string
   date_sortie: string | null
-  mesures: string[]
+  types_maraude: { id: string; label: string }[]
   personnes: PersonneResume[]
 }
 
@@ -176,11 +170,11 @@ export default function SuivisPage() {
                         )}
                       </div>
 
-                      {s.mesures && s.mesures.length > 0 && (
+                      {s.types_maraude && s.types_maraude.length > 0 && (
                         <div className="flex gap-1.5 flex-wrap mt-2">
-                          {s.mesures.map(m => (
-                            <Badge key={m} variant="primary">
-                              {MESURE_LABELS[m] ?? m}
+                          {s.types_maraude.map(m => (
+                            <Badge key={m.id} variant="primary">
+                              {m.label}
                             </Badge>
                           ))}
                         </div>

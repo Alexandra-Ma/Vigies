@@ -20,7 +20,7 @@ export interface PersonneRencontree {
   tempId: string
   alias: string
   sexe: string
-  age: string
+  trancheAge: { id: string; label: string } | null
   origine: string
   isNew: boolean
   existingId?: string
@@ -103,6 +103,9 @@ export type {
   Utilisateur,
   Logement,
   RessourceFinanciere,
+  TrancheAge,
+  SituationFamiliale,
+  TypeMaraude,
   MesureTheme,
   MesureCategorie,
   Mesure,
@@ -114,12 +117,8 @@ export type {
   // Enums existants
   ActionType,
   Sexe,
-  TrancheAge,
   Origine,
-  MesureType,
-  SituationFamiliale,
   ZoneStationnement,
-  RessourceType,
   AccesDroits,
   AccesSoins,
   PreventionSante,
@@ -131,7 +130,6 @@ export type {
   MesureBudget,
   InsertionOrientation,
   InsertionAide,
-  LogementFinal,
   AccompagnementTheme,
   AccompagnementStatut,
   JournalKind,

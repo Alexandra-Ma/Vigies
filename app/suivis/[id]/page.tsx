@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import {
-  ChevronLeft, ChevronDown, Save, X, Calendar, Plus, Check,
+  ChevronLeft, ChevronRight, ChevronDown, Save, X, Calendar, Plus, Check,
   FileText, BookOpen, Lock,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { useReferentiel } from '@/lib/hooks/useReferentiel'
 import type {
   AccompagnementStatut,
   JournalKind,
@@ -18,17 +19,6 @@ import type {
 
 // ── Libellés FR ──────────────────────────────────────────────
 
-const MESURE_LABELS: Record<string, string> = {
-  JEUNES_MARAUDE_MIXTE: 'Jeunes maraude mixte',
-  FAMILLE_MARAUDE_MIXTE: 'Famille maraude mixte',
-  EMR: 'EMR',
-}
-const SITUATION_FAMILIALE_LABELS: Record<string, string> = {
-  PERSONNE_SEULE: 'Seul·e',
-  FAMILLE_MONOPARENTALE: 'Monoparentale',
-  COUPLE_SANS_ENFANT: 'Couple sans enfant',
-  COUPLE_AVEC_ENFANT: 'Couple avec enfant(s)',
-}
 const ZONE_LABELS: Record<string, string> = {
   PERPIGNAN: 'Perpignan', PIA: 'Pia', RIVESALTES: 'Rivesaltes',
   BOMPAS: 'Bompas', CABESTANY: 'Cabestany', ARGELES_SUR_MER: 'Argelès-sur-Mer',
@@ -37,28 +27,16 @@ const ZONE_LABELS: Record<string, string> = {
   SALSES_LE_CHATEAU: 'Salses-le-Château', SAINT_LAURENT_SALANQUE: 'Saint-Laurent-de-la-Salanque',
   HORS_DEPARTEMENT: 'Hors département',
 }
-const TRANCHE_AGE_LABELS: Record<string, string> = {
-  AGE_0_6: '0–6 ans', AGE_7_15: '7–15 ans', AGE_16_24: '16–24 ans',
-  AGE_25_36: '25–36 ans', AGE_37_45: '37–45 ans', AGE_46_59: '46–59 ans', AGE_60_PLUS: '60 ans +',
-}
 const ORIGINE_LABELS: Record<string, string> = {
   NATIONALITE_FRANCAISE: 'Française', UE: 'UE', HORS_UE: 'Hors UE',
   ORIGINE_DEPARTEMENT: 'Dept. 66', AUTRE_DEPARTEMENT: 'Autre département',
 }
-const LOGEMENT_FINAL_LABELS: Record<string, string> = {
-  LOGEMENT_PRIVE: 'Logement privé', LOGEMENT_PUBLIC: 'Logement public',
-  IML: 'IML', MAISON_RETRAITE: 'Maison retraite', ACT: 'ACT',
-  HEBERGEMENT_TIERS: 'Hébergement tiers', MAISON_RELAIS: 'Maison relais',
-  LHSS: 'LHSS', RUE: 'Rue', CHRS: 'CHRS', CARAVANE: 'Caravane',
-  SQUAT: 'Squat', BIDONVILLE: 'Bidonville',
-}
-// Legacy enum labels (still used for personne.ressources — RessourceType enum)
-const RESSOURCE_TYPE_LABELS: Record<string, string> = {
-  SANS_RESSOURCES: 'Sans ressources', RSA_SOCLE: 'RSA socle',
-  RSA_ACTIVITE: 'RSA activité', RSA_MAJORE: 'RSA majoré',
-  AAH: 'AAH', POLE_EMPLOI: 'Pôle Emploi', GARANTIE_JEUNE: 'Garantie jeune',
-  FORMATION_TRAVAIL: 'Formation / Travail', RETRAITE: 'Retraite',
-}
+
+const toOptions = (labels: Record<string, string>): { id: string; label: string }[] =>
+  Object.entries(labels).map(([id, label]) => ({ id, label }))
+const SEXE_OPTIONS = toOptions({ H: 'Homme', F: 'Femme' })
+const ZONE_OPTIONS = toOptions(ZONE_LABELS)
+const ORIGINE_OPTIONS = toOptions(ORIGINE_LABELS)
 
 // ── Référentiel mesures d'accompagnement ─────────────────────
 
@@ -98,20 +76,20 @@ type ReferentielItem = { id: string; label: string }
 type SuiviPersonne = {
   person_id: string
   sexe: string | null
-  tranche_age: string | null
+  tranche_age_id: string | null
   origine: string | null
-  ressources: string[]
+  ressources: { ressource: ReferentielItem }[]
   notes_accompagnement: string | null
   person: { id: string; alias: string | null; first_name: string | null; last_name: string | null }
   situation_initiale: {
     logements: ReferentielItem[]
-    situation_familiale: string | null
+    situation_familiale_id: string | null
     zones_stationnement: string[]
     notes: string | null
   } | null
   situation_finale: {
     ressources: ReferentielItem[]
-    situation_finale_logement: string | null
+    situation_finale_logement_id: string | null
     notes: string | null
   } | null
 }
@@ -120,7 +98,7 @@ type SuiviComplet = {
   id: string
   date_debut: string
   date_sortie: string | null
-  mesures: string[]
+  types_maraude: ReferentielItem[]
   notes: string | null
   personnes: SuiviPersonne[]
 }
@@ -215,12 +193,12 @@ function Chip({ label, active, onClick }: { label: string; active: boolean; onCl
 }
 
 function MultiGrid({ options, value, onChange, cols = 2 }: {
-  options: Record<string, string>; value: string[]; onChange: (v: string[]) => void; cols?: number
+  options: { id: string; label: string }[]; value: string[]; onChange: (v: string[]) => void; cols?: number
 }) {
   const colClass = { 2: 'grid-cols-2', 3: 'grid-cols-3' }[cols] ?? 'grid-cols-2'
   return (
     <div className={`grid ${colClass} gap-2`}>
-      {Object.entries(options).map(([key, lbl]) => (
+      {options.map(({ id: key, label: lbl }) => (
         <Chip key={key} label={lbl} active={value.includes(key)}
           onClick={() => onChange(value.includes(key) ? value.filter(v => v !== key) : [...value, key])} />
       ))}
@@ -229,12 +207,12 @@ function MultiGrid({ options, value, onChange, cols = 2 }: {
 }
 
 function RadioGrid({ options, value, onChange, cols = 2 }: {
-  options: Record<string, string>; value: string | null; onChange: (v: string | null) => void; cols?: number
+  options: { id: string; label: string }[]; value: string | null; onChange: (v: string | null) => void; cols?: number
 }) {
   const colClass = { 2: 'grid-cols-2', 3: 'grid-cols-3' }[cols] ?? 'grid-cols-2'
   return (
     <div className={`grid ${colClass} gap-2`}>
-      {Object.entries(options).map(([key, lbl]) => (
+      {options.map(({ id: key, label: lbl }) => (
         <Chip key={key} label={lbl} active={value === key}
           onClick={() => onChange(value === key ? null : key)} />
       ))}
@@ -319,15 +297,20 @@ function CollapsibleBlock({ title, summary, badge, defaultOpen = false, children
 
 // ── Pill mesure avec statut ────────────────────────────────────
 
-function MesurePill({ label, state, onEngage, onClickActive }: {
+const PILL_PRIORITY: AccompagnementStatut[] = ['EN_COURS', 'ENGAGEE', 'TERMINEE', 'ECHEC', 'SUSPENDUE']
+
+function MesurePill({ label, states, onEngage, onClickActive }: {
   label: string
-  state: AccompagnementItem | undefined
+  states: AccompagnementItem[]
   onEngage: () => void
   onClickActive: () => void
 }) {
-  const statut = state ? STATUTS.find(s => s.id === state.statut) : null
-  const isOn = !!state
-  const archived = !!state && isArchivedAccompagnement(state)
+  const isOn = states.length > 0
+  const primary = isOn
+    ? states.slice().sort((a, b) => PILL_PRIORITY.indexOf(a.statut) - PILL_PRIORITY.indexOf(b.statut))[0]
+    : null
+  const statut = primary ? STATUTS.find(s => s.id === primary.statut) : null
+  const archived = !!primary && isArchivedAccompagnement(primary)
   return (
     <button
       type="button"
@@ -355,7 +338,12 @@ function MesurePill({ label, state, onEngage, onClickActive }: {
         <Plus size={11} className="opacity-50 shrink-0" />
       )}
       {label}
-      {isOn && state?.statut === 'TERMINEE' && <Check size={11} className="shrink-0" />}
+      {isOn && primary?.statut === 'TERMINEE' && <Check size={11} className="shrink-0" />}
+      {states.length > 1 && (
+        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold" style={{ background: statut?.color, color: '#fff' }}>
+          {states.length}
+        </span>
+      )}
     </button>
   )
 }
@@ -389,7 +377,7 @@ function AccompagnementMatrix({ personId, themes: activeThemes, accompagnements,
   themes: ThemeRef[]
   accompagnements: AccompagnementItem[]
   onEngage: (mesureId: string) => void
-  onClickActive: (item: AccompagnementItem) => void
+  onClickActive: (mesureId: string) => void
 }) {
   const [activeThemeId, setActiveThemeId] = useState<string | null>(null)
   const themes = useMemo(() => withArchivedMesures(activeThemes, accompagnements, personId), [activeThemes, accompagnements, personId])
@@ -403,8 +391,8 @@ function AccompagnementMatrix({ personId, themes: activeThemes, accompagnements,
     return c
   }, [themes, accompagnements, personId])
 
-  const findItem = (mesureId: string) =>
-    accompagnements.find(a => a.person_id === personId && a.mesure_ref.id === mesureId)
+  const findItems = (mesureId: string) =>
+    accompagnements.filter(a => a.person_id === personId && a.mesure_ref.id === mesureId)
 
   if (!theme) {
     return <p className="text-[12px] text-(--color-text-muted)">Aucune catégorie d'accompagnement configurée.</p>
@@ -454,12 +442,9 @@ function AccompagnementMatrix({ personId, themes: activeThemes, accompagnements,
               {cat.mesures.map(mesure => (
                 <MesurePill key={mesure.id}
                   label={mesure.label}
-                  state={findItem(mesure.id)}
+                  states={findItems(mesure.id)}
                   onEngage={() => onEngage(mesure.id)}
-                  onClickActive={() => {
-                    const found = findItem(mesure.id)
-                    if (found) onClickActive(found)
-                  }}
+                  onClickActive={() => onClickActive(mesure.id)}
                 />
               ))}
             </div>
@@ -473,19 +458,165 @@ function AccompagnementMatrix({ personId, themes: activeThemes, accompagnements,
 
 // ── Popover mise à jour mesure ────────────────────────────────
 
-function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, onRemove }: {
-  item: AccompagnementItem
-  personLabel: string
+function MesureAttemptList({ items, onSelect, canEngageAnother, onEngageAnother, onClose }: {
+  items: AccompagnementItem[]
+  onSelect: (item: AccompagnementItem) => void
+  canEngageAnother: boolean
+  onEngageAnother: () => void
   onClose: () => void
+}) {
+  return (
+    <>
+      <div className="flex-1 overflow-y-auto p-5">
+        <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-3">{items.length} tentatives</p>
+        <div className="space-y-2">
+          {items.map((item, i) => {
+            const statut = STATUTS.find(s => s.id === item.statut)
+            return (
+              <button key={item.id} type="button" onClick={() => onSelect(item)}
+                className="w-full flex items-center gap-3 p-3 rounded-xl border border-(--color-border) bg-(--color-surface-alt) hover:border-(--color-primary) transition-colors text-left cursor-pointer">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: statut?.color }} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[13px] font-semibold text-(--color-text)">Tentative {i + 1}</span>
+                    <span className="text-[11px] font-semibold" style={{ color: statut?.color }}>{statut?.label}</span>
+                  </div>
+                  <p className="text-[11px] text-(--color-text-muted) mt-0.5 truncate">
+                    {formatDate(item.created_at)}{item.note?.trim() ? ` · ${item.note.trim()}` : ''}
+                  </p>
+                </div>
+                <ChevronRight size={16} className="text-(--color-text-faint) shrink-0" />
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="flex gap-2 px-5 py-4 border-t border-(--color-border) bg-(--color-surface)">
+        {canEngageAnother && (
+          <Button variant="secondary" size="sm" icon={<Plus size={14} />} onClick={onEngageAnother}>Nouvelle tentative</Button>
+        )}
+        <div className="flex-1" />
+        <Button variant="secondary" size="sm" onClick={onClose}>Fermer</Button>
+      </div>
+    </>
+  )
+}
+
+function MesureAttemptDetail({ item, attemptLabel, onBack, canEngageAnother, onUpdate, onRemove, onEngageAnother, onClose }: {
+  item: AccompagnementItem
+  attemptLabel: string | null
+  onBack: (() => void) | null
+  canEngageAnother: boolean
   onUpdate: (statut: AccompagnementStatut, note: string) => void
   onRemove: () => void
+  onEngageAnother: () => void
+  onClose: () => void
 }) {
   const [statut, setStatut] = useState<AccompagnementStatut>(item.statut)
   const [note, setNote] = useState(item.note ?? '')
-  const theme = item.mesure_ref.categorie.theme
-  const themeColor = theme.color ?? 'var(--color-text-muted)'
   const readOnly = isArchivedAccompagnement(item)
   const canRemove = item.statut === 'ENGAGEE' && !item.note?.trim()
+
+  return (
+    <>
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        {onBack && (
+          <button type="button" onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-(--color-text-muted) hover:text-(--color-text) cursor-pointer bg-transparent border-none p-0">
+            <ChevronLeft size={14} /> Retour à l&apos;historique
+          </button>
+        )}
+        {attemptLabel && (
+          <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider">{attemptLabel}</p>
+        )}
+        {readOnly && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-(--color-surface-alt) text-[12px] font-semibold text-(--color-text-muted)">
+            <Lock size={13} className="shrink-0" />
+            Mesure archivée — consultation uniquement
+          </div>
+        )}
+        <div>
+          <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-2">Statut</p>
+          <div className="flex flex-wrap gap-2">
+            {STATUTS.map(s => {
+              const on = statut === s.id
+              return (
+                <button key={s.id} type="button" disabled={readOnly} onClick={() => setStatut(s.id)}
+                  className={cn(
+                    'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors',
+                    readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                  )}
+                  style={on ? {
+                    background: s.color + '15', borderColor: s.color, color: s.color,
+                  } : {
+                    background: 'var(--color-surface)', borderColor: 'var(--color-border)', color: 'var(--color-text-muted)',
+                  }}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: s.color }} />
+                  {s.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div>
+          <Label className="mb-1.5 block">Note d&apos;accompagnement</Label>
+          <Textarea value={note} onChange={e => setNote(e.target.value)} disabled={readOnly}
+            placeholder="Précisions, démarches en cours, prochaine étape…" rows={4} />
+        </div>
+        <div className="p-3 rounded-xl border border-(--color-border) bg-(--color-surface-alt) text-[12px] space-y-2">
+          <div>
+            <p className="text-[10px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-1.5">Métadonnées</p>
+            <p className="text-(--color-text-muted)">Engagée le <span className="font-semibold text-(--color-text)">{formatDate(item.created_at)}</span></p>
+          </div>
+          {!readOnly && canEngageAnother && (
+            <button type="button" onClick={onEngageAnother}
+              className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-(--color-primary) hover:underline cursor-pointer bg-transparent border-none p-0">
+              <Plus size={13} /> Nouvelle tentative
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex gap-2 px-5 py-4 border-t border-(--color-border) bg-(--color-surface)">
+        {readOnly ? (
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">Fermer</Button>
+        ) : (
+          <>
+            <Button variant="danger" size="sm" icon={<X size={14} />} onClick={onRemove} disabled={!canRemove}
+              title={canRemove ? undefined : 'Impossible de retirer : le statut a évolué ou une note a été ajoutée'}>
+              Retirer
+            </Button>
+            <div className="flex-1" />
+            <Button variant="secondary" size="sm" onClick={onClose}>Annuler</Button>
+            <Button size="sm" icon={<Check size={14} />} onClick={() => onUpdate(statut, note)}>Enregistrer</Button>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+function MesurePopover({ items, personLabel: personLabelProp, onClose, onUpdate, onRemove, onEngageAnother }: {
+  items: AccompagnementItem[]
+  personLabel: string
+  onClose: () => void
+  onUpdate: (itemId: string, statut: AccompagnementStatut, note: string) => void
+  onRemove: (itemId: string) => void
+  onEngageAnother: () => Promise<AccompagnementItem>
+}) {
+  const [selected, setSelected] = useState<AccompagnementItem | null>(() => items.length === 1 ? items[0] : null)
+  const first = items[0]
+  const theme = first.mesure_ref.categorie.theme
+  const themeColor = theme.color ?? 'var(--color-text-muted)'
+  const canEngageAnother = !isArchivedAccompagnement(first)
+  // Inclut l'entrée nouvellement créée même si `items` (prop dérivée du parent) n'a pas encore été rafraîchi.
+  const allItems = selected && !items.some(i => i.id === selected.id) ? [...items, selected] : items
+
+  const handleEngageAnother = async () => {
+    const created = await onEngageAnother()
+    setSelected(created)
+  }
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex">
@@ -498,72 +629,36 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[10px] font-bold text-(--color-text-faint) uppercase tracking-wider">
-              {personLabelProp ? `${personLabelProp} · ` : ''}{theme.label} › {item.mesure_ref.categorie.label}
+              {personLabelProp ? `${personLabelProp} · ` : ''}{theme.label} › {first.mesure_ref.categorie.label}
             </p>
-            <p className="text-[16px] font-bold text-(--color-text) leading-tight">{item.mesure_ref.label}</p>
+            <p className="text-[16px] font-bold text-(--color-text) leading-tight">{first.mesure_ref.label}</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-(--color-text-muted) hover:bg-(--color-surface-alt) cursor-pointer">
             <X size={16} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {readOnly && (
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-(--color-surface-alt) text-[12px] font-semibold text-(--color-text-muted)">
-              <Lock size={13} className="shrink-0" />
-              Mesure archivée — consultation uniquement
-            </div>
-          )}
-          <div>
-            <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-2">Statut</p>
-            <div className="flex flex-wrap gap-2">
-              {STATUTS.map(s => {
-                const on = statut === s.id
-                return (
-                  <button key={s.id} type="button" disabled={readOnly} onClick={() => setStatut(s.id)}
-                    className={cn(
-                      'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors',
-                      readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-                    )}
-                    style={on ? {
-                      background: s.color + '15', borderColor: s.color, color: s.color,
-                    } : {
-                      background: 'var(--color-surface)', borderColor: 'var(--color-border)', color: 'var(--color-text-muted)',
-                    }}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: s.color }} />
-                    {s.label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <div>
-            <Label className="mb-1.5 block">Note d&apos;accompagnement</Label>
-            <Textarea value={note} onChange={e => setNote(e.target.value)} disabled={readOnly}
-              placeholder="Précisions, démarches en cours, prochaine étape…" rows={4} />
-          </div>
-          <div className="p-3 rounded-xl border border-(--color-border) bg-(--color-surface-alt) text-[12px]">
-            <p className="text-[10px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-1.5">Métadonnées</p>
-            <p className="text-(--color-text-muted)">Engagée le <span className="font-semibold text-(--color-text)">{formatDate(item.created_at)}</span></p>
-          </div>
-        </div>
-
-        <div className="flex gap-2 px-5 py-4 border-t border-(--color-border) bg-(--color-surface)">
-          {readOnly ? (
-            <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">Fermer</Button>
-          ) : (
-            <>
-              <Button variant="danger" size="sm" icon={<X size={14} />} onClick={onRemove} disabled={!canRemove}
-                title={canRemove ? undefined : 'Impossible de retirer : le statut a évolué ou une note a été ajoutée'}>
-                Retirer
-              </Button>
-              <div className="flex-1" />
-              <Button variant="secondary" size="sm" onClick={onClose}>Annuler</Button>
-              <Button size="sm" icon={<Check size={14} />} onClick={() => onUpdate(statut, note)}>Enregistrer</Button>
-            </>
-          )}
-        </div>
+        {selected ? (
+          <MesureAttemptDetail
+            key={selected.id}
+            item={selected}
+            attemptLabel={allItems.length > 1 ? `Tentative ${allItems.findIndex(i => i.id === selected.id) + 1}/${allItems.length}` : null}
+            onBack={allItems.length > 1 ? () => setSelected(null) : null}
+            canEngageAnother={canEngageAnother}
+            onUpdate={(statut, note) => { onUpdate(selected.id, statut, note); onClose() }}
+            onRemove={() => { onRemove(selected.id); onClose() }}
+            onEngageAnother={handleEngageAnother}
+            onClose={onClose}
+          />
+        ) : (
+          <MesureAttemptList
+            items={items}
+            onSelect={setSelected}
+            canEngageAnother={canEngageAnother}
+            onEngageAnother={handleEngageAnother}
+            onClose={onClose}
+          />
+        )}
       </div>
     </div>,
     document.body
@@ -572,12 +667,14 @@ function MesurePopover({ item, personLabel: personLabelProp, onClose, onUpdate, 
 
 // ── PersonneOnglet ─────────────────────────────────────────────
 
-function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
+function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges, situationsFamiliales, themes, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
   p: SuiviPersonne
   suiviId: string
   isMock: boolean
   logements: ReferentielItem[]
   ressources: ReferentielItem[]
+  trancheAges: ReferentielItem[]
+  situationsFamiliales: ReferentielItem[]
   themes: ThemeRef[]
   accompagnements: AccompagnementItem[]
   onAccompagnementAdd: (item: AccompagnementItem) => void
@@ -587,9 +684,9 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
 }) {
   // Identité
   const [sexe, setSexe] = useState<string | null>(p.sexe)
-  const [tranche, setTranche] = useState<string | null>(p.tranche_age)
+  const [tranche, setTranche] = useState<string | null>(p.tranche_age_id)
   const [origine, setOrigine] = useState<string | null>(p.origine)
-  const [ressourcesType, setRessourcesType] = useState<string[]>(p.ressources)
+  const [ressourcesType, setRessourcesType] = useState<string[]>(p.ressources.map(r => r.ressource.id))
   const [saving, setSaving] = useState(false)
 
   // Situation initiale par personne
@@ -597,7 +694,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
     p.situation_initiale?.logements.map(l => l.id) ?? []
   )
   const [initSituFam, setInitSituFam] = useState<string | null>(
-    p.situation_initiale?.situation_familiale ?? null
+    p.situation_initiale?.situation_familiale_id ?? null
   )
   const [initZones, setInitZones] = useState<string[]>(
     p.situation_initiale?.zones_stationnement ?? []
@@ -607,7 +704,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
 
   // Situation finale par personne
   const [finLogement, setFinLogement] = useState<string | null>(
-    p.situation_finale?.situation_finale_logement ?? null
+    p.situation_finale?.situation_finale_logement_id ?? null
   )
   const [finRessourceIds, setFinRessourceIds] = useState<string[]>(
     p.situation_finale?.ressources.map(r => r.id) ?? []
@@ -616,38 +713,33 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
   const [savingFin, setSavingFin] = useState(false)
   const [finDirty, setFinDirty] = useState(false)
 
-  const [popoverItem, setPopoverItem] = useState<AccompagnementItem | null>(null)
+  const [popoverMesureId, setPopoverMesureId] = useState<string | null>(null)
+  const popoverItems = useMemo(
+    () => popoverMesureId ? accompagnements.filter(a => a.person_id === p.person_id && a.mesure_ref.id === popoverMesureId) : [],
+    [accompagnements, popoverMesureId, p.person_id],
+  )
   const [notesAccomp, setNotesAccomp] = useState(p.notes_accompagnement ?? '')
 
   const label = personLabel(p.person)
   const metaSummary = [
     sexe ? (sexe === 'H' ? 'H' : sexe === 'F' ? 'F' : 'Autre') : null,
-    tranche ? TRANCHE_AGE_LABELS[tranche] : null,
+    tranche ? trancheAges.find(t => t.id === tranche)?.label : null,
     origine ? ORIGINE_LABELS[origine] : null,
   ].filter(Boolean).join(' · ')
 
   const initSummary = [
-    initSituFam ? SITUATION_FAMILIALE_LABELS[initSituFam] : null,
+    initSituFam ? situationsFamiliales.find(s => s.id === initSituFam)?.label : null,
     initLogementIds.length > 0 ? `${initLogementIds.length} logement(s)` : null,
     initZones.length > 0 ? initZones.map(z => ZONE_LABELS[z]).filter(Boolean).join(', ') : null,
   ].filter(Boolean).join(' · ') || 'Non renseignée'
 
   const finSummary = [
-    finLogement ? LOGEMENT_FINAL_LABELS[finLogement] : null,
+    finLogement ? logements.find(l => l.id === finLogement)?.label : null,
     finRessourceIds.length > 0 ? `${finRessourceIds.length} ressource(s)` : null,
   ].filter(Boolean).join(' · ') || 'Non renseignée'
 
   const personAccompagnements = accompagnements.filter(a => a.person_id === p.person_id)
   const countAccompagnements = personAccompagnements.length
-
-  const logementOptions = useMemo(
-    () => Object.fromEntries(logements.map(l => [l.id, l.label])),
-    [logements]
-  )
-  const ressourceOptions = useMemo(
-    () => Object.fromEntries(ressources.map(r => [r.id, r.label])),
-    [ressources]
-  )
 
   const handleSaveIdentite = async () => {
     setSaving(true)
@@ -655,7 +747,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
       await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sexe, tranche_age: tranche, origine, ressources: ressourcesType }),
+        body: JSON.stringify({ sexe, tranche_age_id: tranche, origine, ressource_ids: ressourcesType }),
       })
     } finally { setSaving(false) }
   }
@@ -679,7 +771,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           logement_ids: initLogementIds,
-          situation_familiale: initSituFam,
+          situation_familiale_id: initSituFam,
           zones_stationnement: initZones,
           notes: initNotes || null,
         }),
@@ -696,7 +788,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ressource_ids: finRessourceIds,
-          situation_finale_logement: finLogement,
+          situation_finale_logement_id: finLogement,
           notes: finNotes || null,
         }),
       })
@@ -706,7 +798,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
 
   const handleEngage = async (mesureId: string) => {
     const ctx = findMesureContext(themes, mesureId)
-    if (!ctx) return
+    if (!ctx) throw new Error('Mesure introuvable dans le référentiel actif')
     const now = new Date().toISOString()
     const localItem: AccompagnementItem = {
       id: crypto.randomUUID(), suivi_id: suiviId, person_id: p.person_id,
@@ -726,7 +818,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
     if (isMock) {
       onAccompagnementAdd(localItem)
       onJournalAdd(journalPayload)
-      return
+      return localItem
     }
     const res = await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement`, {
       method: 'POST',
@@ -737,17 +829,19 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
     onAccompagnementAdd(item)
     if (res.ok) await addJournalEntryApi(suiviId, journalPayload)
     onJournalAdd(journalPayload)
+    return item
   }
 
-  const handleUpdate = async (statut: AccompagnementStatut, note: string) => {
-    if (!popoverItem) return
-    onAccompagnementUpdate(popoverItem.id, { statut, note: note || null })
-    if (statut !== popoverItem.statut) {
+  const handleUpdate = async (itemId: string, statut: AccompagnementStatut, note: string) => {
+    const item = accompagnements.find(a => a.id === itemId)
+    if (!item) return
+    onAccompagnementUpdate(item.id, { statut, note: note || null })
+    if (statut !== item.statut) {
       const statutLabel = STATUTS.find(s => s.id === statut)?.label
-      const theme = popoverItem.mesure_ref.categorie.theme
+      const theme = item.mesure_ref.categorie.theme
       const journalPayload = {
         kind: 'STATUS' as const,
-        text: `${label} · Statut → ${statutLabel} · ${theme.label} › ${popoverItem.mesure_ref.label}${note.trim() ? `\n${note.trim()}` : ''}`,
+        text: `${label} · Statut → ${statutLabel} · ${theme.label} › ${item.mesure_ref.label}${note.trim() ? `\n${note.trim()}` : ''}`,
         icon: 'Check',
         theme_color: theme.color,
         theme: theme.id,
@@ -756,47 +850,45 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
       onJournalAdd(journalPayload)
       if (!isMock) {
         const res = await fetch(
-          `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${popoverItem.id}`,
+          `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${item.id}`,
           { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut, note: note || null }) }
         )
         if (res.ok) await addJournalEntryApi(suiviId, journalPayload)
       }
     } else if (!isMock) {
       await fetch(
-        `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${popoverItem.id}`,
+        `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${item.id}`,
         { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut, note: note || null }) }
       )
     }
-    setPopoverItem(null)
   }
 
-  const handleRemove = async () => {
-    if (!popoverItem) return
-    if (popoverItem.statut !== 'ENGAGEE' || popoverItem.note?.trim()) return
-    const theme = popoverItem.mesure_ref.categorie.theme
+  const handleRemove = async (itemId: string) => {
+    const item = accompagnements.find(a => a.id === itemId)
+    if (!item) return
+    if (item.statut !== 'ENGAGEE' || item.note?.trim()) return
+    const theme = item.mesure_ref.categorie.theme
     const journalPayload = {
       kind: 'STATUS' as const,
-      text: `${label} · Mesure retirée · ${theme.label} › ${popoverItem.mesure_ref.label}`,
+      text: `${label} · Mesure retirée · ${theme.label} › ${item.mesure_ref.label}`,
       icon: 'X',
       theme_color: theme.color,
       theme: theme.id,
       person_label: label,
     }
     if (isMock) {
-      onAccompagnementRemove(popoverItem.id)
+      onAccompagnementRemove(item.id)
       onJournalAdd(journalPayload)
-      setPopoverItem(null)
       return
     }
     const res = await fetch(
-      `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${popoverItem.id}`,
+      `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${item.id}`,
       { method: 'DELETE' }
     )
     if (!res.ok) return
-    onAccompagnementRemove(popoverItem.id)
+    onAccompagnementRemove(item.id)
     onJournalAdd(journalPayload)
     await addJournalEntryApi(suiviId, journalPayload)
-    setPopoverItem(null)
   }
 
   return (
@@ -809,19 +901,25 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
         <div className="space-y-3">
           <div>
             <Label className="mb-1.5 block">Sexe</Label>
-            <RadioGrid options={{ H: 'Homme', F: 'Femme' }} value={sexe} onChange={setSexe} cols={2} />
+            <RadioGrid options={SEXE_OPTIONS} value={sexe} onChange={setSexe} cols={2} />
           </div>
           <div>
             <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
-            <RadioGrid options={TRANCHE_AGE_LABELS} value={tranche} onChange={setTranche} cols={3} />
+            {trancheAges.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <RadioGrid options={trancheAges} value={tranche} onChange={setTranche} cols={3} />
+            }
           </div>
           <div>
             <Label className="mb-1.5 block">Origine</Label>
-            <RadioGrid options={ORIGINE_LABELS} value={origine} onChange={setOrigine} cols={2} />
+            <RadioGrid options={ORIGINE_OPTIONS} value={origine} onChange={setOrigine} cols={2} />
           </div>
           <div>
             <Label className="mb-1.5 block">Ressources (type)</Label>
-            <MultiGrid options={RESSOURCE_TYPE_LABELS} value={ressourcesType} onChange={setRessourcesType} cols={2} />
+            {ressources.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <MultiGrid options={ressources} value={ressourcesType} onChange={setRessourcesType} cols={2} />
+            }
           </div>
           <Button size="sm" icon={<Save size={14} />} onClick={handleSaveIdentite} disabled={saving}>
             {saving ? 'Enregistrement…' : 'Enregistrer'}
@@ -839,16 +937,19 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
             <Label className="mb-1.5 block">Logement</Label>
             {logements.length === 0
               ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
-              : <MultiGrid options={logementOptions} value={initLogementIds} onChange={setInitLogementIds} cols={2} />
+              : <MultiGrid options={logements} value={initLogementIds} onChange={setInitLogementIds} cols={2} />
             }
           </div>
           <div>
             <Label className="mb-1.5 block">Composition familiale</Label>
-            <RadioGrid options={SITUATION_FAMILIALE_LABELS} value={initSituFam} onChange={setInitSituFam} cols={2} />
+            {situationsFamiliales.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <RadioGrid options={situationsFamiliales} value={initSituFam} onChange={setInitSituFam} cols={2} />
+            }
           </div>
           <div>
             <Label className="mb-1.5 block">Zones de stationnement</Label>
-            <MultiGrid options={ZONE_LABELS} value={initZones} onChange={setInitZones} cols={2} />
+            <MultiGrid options={ZONE_OPTIONS} value={initZones} onChange={setInitZones} cols={2} />
           </div>
           <div>
             <Label className="mb-1.5 block">Note libre</Label>
@@ -873,7 +974,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
           themes={themes}
           accompagnements={accompagnements}
           onEngage={handleEngage}
-          onClickActive={setPopoverItem}
+          onClickActive={setPopoverMesureId}
         />
       </CollapsibleBlock>
 
@@ -885,13 +986,16 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
         <div className="space-y-3">
           <div>
             <Label className="mb-1.5 block">Logement de sortie</Label>
-            <RadioGrid options={LOGEMENT_FINAL_LABELS} value={finLogement} onChange={v => { setFinLogement(v); setFinDirty(true) }} cols={2} />
+            {logements.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <RadioGrid options={logements} value={finLogement} onChange={v => { setFinLogement(v); setFinDirty(true) }} cols={2} />
+            }
           </div>
           <div>
             <Label className="mb-1.5 block">Ressources à la sortie</Label>
             {ressources.length === 0
               ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
-              : <MultiGrid options={ressourceOptions} value={finRessourceIds} onChange={v => { setFinRessourceIds(v); setFinDirty(true) }} cols={2} />
+              : <MultiGrid options={ressources} value={finRessourceIds} onChange={v => { setFinRessourceIds(v); setFinDirty(true) }} cols={2} />
             }
           </div>
           <div>
@@ -917,13 +1021,14 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, themes, acc
         />
       </div>
 
-      {popoverItem && (
+      {popoverMesureId && popoverItems.length > 0 && (
         <MesurePopover
-          item={popoverItem}
+          items={popoverItems}
           personLabel={label}
-          onClose={() => setPopoverItem(null)}
+          onClose={() => setPopoverMesureId(null)}
           onUpdate={handleUpdate}
           onRemove={handleRemove}
+          onEngageAnother={() => handleEngage(popoverMesureId)}
         />
       )}
     </>
@@ -1146,39 +1251,46 @@ async function addJournalEntryApi(suiviId: string, entry: {
 
 const MOCK_SUIVIS: Record<string, SuiviComplet> = {
   'mock-1': {
-    id: 'mock-1', date_debut: '2025-02-10T00:00:00.000Z', date_sortie: null, mesures: ['JEUNES_MARAUDE_MIXTE'], notes: null,
+    id: 'mock-1', date_debut: '2025-02-10T00:00:00.000Z', date_sortie: null,
+    types_maraude: [{ id: 'JEUNES_MARAUDE_MIXTE', label: 'Jeunes maraude mixte' }], notes: null,
     personnes: [{
-      person_id: 'p1', sexe: 'H', tranche_age: 'AGE_25_36', origine: 'HORS_UE', ressources: ['RSA_SOCLE'], notes_accompagnement: null,
+      person_id: 'p1', sexe: 'H', tranche_age_id: 'AGE_25_36', origine: 'HORS_UE',
+      ressources: [{ ressource: { id: 'RSA_SOCLE', label: 'RSA socle' } }], notes_accompagnement: null,
       person: { id: 'p1', alias: 'Marco', first_name: null, last_name: null },
-      situation_initiale: { logements: [], situation_familiale: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
+      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
       situation_finale: null,
     }],
   },
   'mock-2': {
-    id: 'mock-2', date_debut: '2025-01-15T00:00:00.000Z', date_sortie: null, mesures: ['FAMILLE_MARAUDE_MIXTE'],
+    id: 'mock-2', date_debut: '2025-01-15T00:00:00.000Z', date_sortie: null,
+    types_maraude: [{ id: 'FAMILLE_MARAUDE_MIXTE', label: 'Famille maraude mixte' }],
     notes: 'Famille roumaine présente sur le département depuis fin 2022. Couple avec 3 enfants (8, 12 et 15 ans), scolarisés à Pia.',
     personnes: [
       {
-        person_id: 'p2', sexe: 'F', tranche_age: 'AGE_37_45', origine: 'HORS_UE', ressources: ['RSA_SOCLE'], notes_accompagnement: 'Très impliquée dans le suivi.',
+        person_id: 'p2', sexe: 'F', tranche_age_id: 'AGE_37_45', origine: 'HORS_UE',
+        ressources: [{ ressource: { id: 'RSA_SOCLE', label: 'RSA socle' } }], notes_accompagnement: 'Très impliquée dans le suivi.',
         person: { id: 'p2', alias: null, first_name: 'Fatima', last_name: 'B.' },
-        situation_initiale: { logements: [], situation_familiale: 'COUPLE_AVEC_ENFANT', zones_stationnement: ['PIA'], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
+        situation_initiale: { logements: [], situation_familiale_id: 'COUPLE_AVEC_ENFANT', zones_stationnement: ['PIA'], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
         situation_finale: null,
       },
       {
-        person_id: 'p3', sexe: 'H', tranche_age: 'AGE_37_45', origine: 'HORS_UE', ressources: [], notes_accompagnement: 'En recherche active d\'emploi.',
+        person_id: 'p3', sexe: 'H', tranche_age_id: 'AGE_37_45', origine: 'HORS_UE',
+        ressources: [], notes_accompagnement: 'En recherche active d\'emploi.',
         person: { id: 'p3', alias: null, first_name: 'Karim', last_name: 'B.' },
-        situation_initiale: { logements: [], situation_familiale: null, zones_stationnement: ['PIA'], notes: null },
+        situation_initiale: { logements: [], situation_familiale_id: null, zones_stationnement: ['PIA'], notes: null },
         situation_finale: null,
       },
     ],
   },
   'mock-3': {
-    id: 'mock-3', date_debut: '2024-11-03T00:00:00.000Z', date_sortie: '2025-03-20T00:00:00.000Z', mesures: ['EMR'], notes: null,
+    id: 'mock-3', date_debut: '2024-11-03T00:00:00.000Z', date_sortie: '2025-03-20T00:00:00.000Z',
+    types_maraude: [{ id: 'EMR', label: 'EMR' }], notes: null,
     personnes: [{
-      person_id: 'p4', sexe: 'H', tranche_age: 'AGE_46_59', origine: 'NATIONALITE_FRANCAISE', ressources: ['POLE_EMPLOI'], notes_accompagnement: null,
+      person_id: 'p4', sexe: 'H', tranche_age_id: 'AGE_46_59', origine: 'NATIONALITE_FRANCAISE',
+      ressources: [{ ressource: { id: 'POLE_EMPLOI', label: 'Pôle Emploi' } }], notes_accompagnement: null,
       person: { id: 'p4', alias: 'Luc', first_name: null, last_name: null },
-      situation_initiale: { logements: [], situation_familiale: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
-      situation_finale: { ressources: [], situation_finale_logement: 'LOGEMENT_PRIVE', notes: null },
+      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
+      situation_finale: { ressources: [], situation_finale_logement_id: 'LOGEMENT_PRIVE', notes: null },
     }],
   },
 }
@@ -1235,29 +1347,15 @@ export default function SuiviDetailPage() {
   // Journal
   const [journal, setJournal] = useState<JournalEntry[]>([])
 
-  // Référentiels
-  const [logements, setLogements] = useState<ReferentielItem[]>([])
-  const [ressources, setRessources] = useState<ReferentielItem[]>([])
-  const [themes, setThemes] = useState<ThemeRef[]>([])
-
   const isMock = id?.startsWith('mock-') ?? false
 
-  // Charger les référentiels au montage
-  useEffect(() => {
-    if (isMock) return
-    fetch('/api/referentiels/logements')
-      .then(r => r.ok ? r.json() : [])
-      .then(setLogements)
-      .catch(() => {})
-    fetch('/api/referentiels/ressources')
-      .then(r => r.ok ? r.json() : [])
-      .then(setRessources)
-      .catch(() => {})
-    fetch('/api/referentiels/mesures')
-      .then(r => r.ok ? r.json() : [])
-      .then(setThemes)
-      .catch(() => {})
-  }, [isMock])
+  // Référentiels
+  const logements = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/logements')
+  const ressources = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/ressources')
+  const trancheAges = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/tranches-age')
+  const situationsFamiliales = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/situations-familiales')
+  const typesMaraude = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/types-maraude')
+  const themes = useReferentiel<ThemeRef>(isMock ? null : '/api/referentiels/mesures')
 
   const fetchAccompagnements = useCallback(async (suiviData: SuiviComplet) => {
     if (suiviData.id.startsWith('mock-')) {
@@ -1286,7 +1384,7 @@ export default function SuiviDetailPage() {
       .then(async (data: SuiviComplet | null) => {
         if (!data?.personnes) { setLoading(false); return }
         setSuivi(data)
-        setSuiviMesures(data.mesures ?? [])
+        setSuiviMesures((data.types_maraude ?? []).map(t => t.id))
         if (preselectedPersonId) {
           const idx = data.personnes.findIndex(p => p.person_id === preselectedPersonId)
           if (idx !== -1) setActivePersonIdx(idx)
@@ -1325,7 +1423,7 @@ export default function SuiviDetailPage() {
     try {
       await fetch(`/api/suivis/${id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mesures: suiviMesures }),
+        body: JSON.stringify({ type_maraude_ids: suiviMesures }),
       })
     } finally { setSavingMesures(false) }
   }
@@ -1342,9 +1440,9 @@ export default function SuiviDetailPage() {
   }, [id])
 
   const contexteSummary = useMemo(() => {
-    const parts = suiviMesures.map(m => MESURE_LABELS[m]).filter(Boolean)
+    const parts = suiviMesures.map(m => typesMaraude.find(t => t.id === m)?.label).filter(Boolean)
     return parts.length > 0 ? parts.join(' · ') : 'Non renseigné'
-  }, [suiviMesures])
+  }, [suiviMesures, typesMaraude])
 
   if (loading) {
     return (
@@ -1408,14 +1506,17 @@ export default function SuiviDetailPage() {
       <div className="lg:grid lg:grid-cols-[1fr_360px] lg:gap-0 lg:-mx-4 lg:h-[calc(100dvh-168px)] lg:overflow-hidden">
 
         {/* Colonne gauche — formulaire */}
-        <div className="lg:h-full lg:overflow-y-auto lg:px-6 px-0 pb-24 lg:pb-8 space-y-8">
+        <div className="lg:h-full lg:min-h-0 lg:overflow-y-auto lg:px-6 px-0 pb-24 lg:pb-8 space-y-8">
 
           {/* Contexte du suivi — type de maraude */}
           <section>
             <SectionCollapsible title="Contexte du suivi" summary={contexteSummary} defaultOpen={false}>
               <div>
                 <Label className="mb-2 block">Type de maraude</Label>
-                <MultiGrid options={MESURE_LABELS} value={suiviMesures} onChange={setSuiviMesures} cols={2} />
+                {typesMaraude.length === 0
+                  ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+                  : <MultiGrid options={typesMaraude} value={suiviMesures} onChange={setSuiviMesures} cols={2} />
+                }
               </div>
               <Button size="md" icon={<Save size={16} />} onClick={handleSaveMesures} disabled={savingMesures || isMock}>
                 {savingMesures ? 'Enregistrement…' : 'Enregistrer'}
@@ -1471,6 +1572,8 @@ export default function SuiviDetailPage() {
                 isMock={isMock}
                 logements={logements}
                 ressources={ressources}
+                trancheAges={trancheAges}
+                situationsFamiliales={situationsFamiliales}
                 themes={themes}
                 accompagnements={accompagnements}
                 onAccompagnementAdd={item => setAccompagnements(prev => [...prev, item])}
@@ -1493,7 +1596,7 @@ export default function SuiviDetailPage() {
         </div>
 
         {/* Colonne droite — Journal (desktop uniquement) */}
-        <div className="hidden lg:flex flex-col border-l border-(--color-border) bg-(--color-surface) lg:h-full">
+        <div className="hidden lg:flex flex-col border-l border-(--color-border) bg-(--color-surface) lg:h-full lg:min-h-0">
           <JournalBord entries={journal} suiviId={suivi.id} themes={themes} onAdd={handleJournalAdd} />
         </div>
       </div>

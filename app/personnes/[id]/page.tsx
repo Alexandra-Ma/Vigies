@@ -16,12 +16,8 @@ function formatTime(d: Date): string {
 
 const FIELD_LABELS: Record<string, string> = {
   alias: 'Alias', first_name: 'Prénom', last_name: 'Nom', sexe: 'Sexe',
-  tranche_age: "Tranche d'âge", origine: 'Origine',
+  tranche_age_id: "Tranche d'âge", origine: 'Origine',
   description: 'Description', phone: 'Téléphone', email: 'Email',
-}
-const TRANCHE_AGE_DISPLAY: Record<string, string> = {
-  AGE_0_6: '0-6 ans', AGE_7_15: '7-15 ans', AGE_16_24: '16-24 ans',
-  AGE_25_36: '25-36 ans', AGE_37_45: '37-45 ans', AGE_46_59: '46-59 ans', AGE_60_PLUS: '60 ans +',
 }
 const ORIGINE_DISPLAY: Record<string, string> = {
   NATIONALITE_FRANCAISE: 'Française', UE: 'UE', HORS_UE: 'Hors UE',
@@ -29,9 +25,9 @@ const ORIGINE_DISPLAY: Record<string, string> = {
 }
 const SEXE_DISPLAY: Record<string, string> = { H: 'Homme', F: 'Femme' }
 
-function formatAuditValue(field: string, value: unknown): string {
+function formatAuditValue(field: string, value: unknown, trancheAgeLabels: Record<string, string>): string {
   if (value === null || value === undefined || value === '') return '—'
-  if (field === 'tranche_age') return TRANCHE_AGE_DISPLAY[value as string] ?? String(value)
+  if (field === 'tranche_age_id') return trancheAgeLabels[value as string] ?? String(value)
   if (field === 'origine') return ORIGINE_DISPLAY[value as string] ?? String(value)
   if (field === 'sexe') return SEXE_DISPLAY[value as string] ?? String(value)
   return String(value)
@@ -46,7 +42,7 @@ const DEFAULT_UTILISATEUR = 'Marianne Doe'
 export default async function PersonneDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
 
-  const [person, centerVisits, auditEntries] = await Promise.all([
+  const [person, centerVisits, auditEntries, trancheAges] = await Promise.all([
     prisma.person.findUnique({
       where: { id },
       include: {
@@ -69,7 +65,9 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       where: { entity_type: 'Person', entity_id: id },
       orderBy: { created_at: 'asc' },
     }),
+    prisma.trancheAge.findMany(),
   ])
+  const trancheAgeLabels = Object.fromEntries(trancheAges.map(t => [t.id, t.label]))
 
   if (!person) notFound()
 
@@ -155,7 +153,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
         phone: person.phone,
         email: person.email,
         sexe: person.sexe as 'H' | 'F' | null,
-        tranche_age: person.tranche_age ?? null,
+        tranche_age_id: person.tranche_age_id ?? null,
         origine: person.origine ?? null,
       }} />
 
@@ -219,9 +217,9 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
                     {h.auditChanges.map(c => (
                       <div key={c.field} className="flex items-center gap-2 text-[12px] flex-wrap">
                         <span className="w-24 shrink-0 text-(--color-text-muted) font-medium">{FIELD_LABELS[c.field] ?? c.field}</span>
-                        <span className="text-(--color-text-faint) line-through">{formatAuditValue(c.field, c.from)}</span>
+                        <span className="text-(--color-text-faint) line-through">{formatAuditValue(c.field, c.from, trancheAgeLabels)}</span>
                         <span className="text-(--color-text-faint)">→</span>
-                        <span className="text-(--color-text) font-semibold">{formatAuditValue(c.field, c.to)}</span>
+                        <span className="text-(--color-text) font-semibold">{formatAuditValue(c.field, c.to, trancheAgeLabels)}</span>
                       </div>
                     ))}
                   </div>

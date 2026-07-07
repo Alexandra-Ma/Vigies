@@ -6,6 +6,7 @@ import { Card, CardHeader } from '@/components/ui/Card'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
 import { Separator } from '@/components/ui/separator'
+import { useReferentiel } from '@/lib/hooks/useReferentiel'
 
 export type PersonData = {
   id: string
@@ -16,7 +17,7 @@ export type PersonData = {
   phone: string | null
   email: string | null
   sexe: 'H' | 'F' | null
-  tranche_age: string | null
+  tranche_age_id: string | null
   origine: string | null
 }
 
@@ -28,21 +29,11 @@ type FormState = {
   phone: string
   email: string
   sexe: 'H' | 'F' | ''
-  tranche_age: string
+  tranche_age_id: string
   origine: string
 }
 
 const SEXE_LABEL: Record<string, string> = { H: 'Homme', F: 'Femme' }
-
-const TRANCHE_AGE_OPTIONS = [
-  { value: 'AGE_0_6', label: '0-6 ans' },
-  { value: 'AGE_7_15', label: '7-15 ans' },
-  { value: 'AGE_16_24', label: '16-24 ans' },
-  { value: 'AGE_25_36', label: '25-36 ans' },
-  { value: 'AGE_37_45', label: '37-45 ans' },
-  { value: 'AGE_46_59', label: '46-59 ans' },
-  { value: 'AGE_60_PLUS', label: '60 ans +' },
-]
 
 const ORIGINE_OPTIONS = [
   { value: 'NATIONALITE_FRANCAISE', label: 'Française' },
@@ -52,7 +43,6 @@ const ORIGINE_OPTIONS = [
   { value: 'AUTRE_DEPARTEMENT', label: 'Autre dépt.' },
 ]
 
-const TRANCHE_LABEL: Record<string, string> = Object.fromEntries(TRANCHE_AGE_OPTIONS.map(o => [o.value, o.label]))
 const ORIGINE_LABEL: Record<string, string> = Object.fromEntries(ORIGINE_OPTIONS.map(o => [o.value, o.label]))
 
 function displayName(p: Pick<PersonData, 'alias' | 'first_name' | 'last_name'>): string {
@@ -101,6 +91,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
   const router = useRouter()
   const [person, setPerson] = useState(initial)
   const [editing, setEditing] = useState(false)
+  const trancheAges = useReferentiel<{ id: string; label: string }>('/api/referentiels/tranches-age')
   const [form, setForm] = useState<FormState>({
     alias: initial.alias ?? '',
     first_name: initial.first_name ?? '',
@@ -109,7 +100,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
     phone: initial.phone ?? '',
     email: initial.email ?? '',
     sexe: (initial.sexe as 'H' | 'F' | '') ?? '',
-    tranche_age: initial.tranche_age ?? '',
+    tranche_age_id: initial.tranche_age_id ?? '',
     origine: initial.origine ?? '',
   })
   const [saving, setSaving] = useState(false)
@@ -129,7 +120,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
       if (form.phone.trim()) body.phone = form.phone.trim()
       if (form.email.trim()) body.email = form.email.trim()
       if (form.sexe === 'H' || form.sexe === 'F') body.sexe = form.sexe
-      body.tranche_age = form.tranche_age || null
+      body.tranche_age_id = form.tranche_age_id || null
       body.origine = form.origine || null
 
       const res = await fetch(`/api/persons/${person.id}`, {
@@ -158,7 +149,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
       phone: person.phone ?? '',
       email: person.email ?? '',
       sexe: (person.sexe as 'H' | 'F' | '') ?? '',
-      tranche_age: person.tranche_age ?? '',
+      tranche_age_id: person.tranche_age_id ?? '',
       origine: person.origine ?? '',
     })
     setEditing(false)
@@ -235,15 +226,15 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
             <div className="px-4 py-3">
               <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Tranche d&apos;âge</label>
               <div className="flex flex-wrap gap-2">
-                {TRANCHE_AGE_OPTIONS.map(o => (
+                {trancheAges.map(o => (
                   <button
-                    key={o.value}
-                    onClick={() => set('tranche_age')(form.tranche_age === o.value ? '' : o.value)}
+                    key={o.id}
+                    onClick={() => set('tranche_age_id')(form.tranche_age_id === o.id ? '' : o.id)}
                     className="px-3 h-9 rounded-lg border font-semibold text-[13px] transition-colors cursor-pointer"
                     style={{
-                      borderColor: form.tranche_age === o.value ? 'var(--color-primary)' : 'var(--color-border)',
-                      background: form.tranche_age === o.value ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                      color: form.tranche_age === o.value ? 'var(--color-primary)' : 'var(--color-text)',
+                      borderColor: form.tranche_age_id === o.id ? 'var(--color-primary)' : 'var(--color-border)',
+                      background: form.tranche_age_id === o.id ? 'var(--color-primary-soft)' : 'var(--color-surface)',
+                      color: form.tranche_age_id === o.id ? 'var(--color-primary)' : 'var(--color-text)',
                     }}
                   >
                     {o.label}
@@ -313,7 +304,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2">
-              <Field label="Tranche d'âge" value={person.tranche_age ? TRANCHE_LABEL[person.tranche_age] ?? null : null} />
+              <Field label="Tranche d'âge" value={person.tranche_age_id ? trancheAges.find(t => t.id === person.tranche_age_id)?.label ?? null : null} />
               <div className="sm:border-l border-(--color-border)">
                 <Field label="Origine" value={person.origine ? ORIGINE_LABEL[person.origine] ?? null : null} />
               </div>

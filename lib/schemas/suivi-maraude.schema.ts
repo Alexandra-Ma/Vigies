@@ -1,11 +1,7 @@
 import { z } from 'zod'
 import {
   Sexe,
-  TrancheAge,
   Origine,
-  RessourceType,
-  MesureType,
-  SituationFamiliale,
   ZoneStationnement,
   AccesDroits,
   AccesSoins,
@@ -18,7 +14,6 @@ import {
   MesureBudget,
   InsertionOrientation,
   InsertionAide,
-  LogementFinal,
   AccompagnementStatut,
   JournalKind,
 } from '@prisma/client'
@@ -26,23 +21,23 @@ import {
 const SuiviPersonneSchema = z.object({
   person_id: z.string().uuid(),
   sexe: z.nativeEnum(Sexe).optional(),
-  tranche_age: z.nativeEnum(TrancheAge).optional(),
+  tranche_age_id: z.string().uuid().optional(),
   origine: z.nativeEnum(Origine).optional(),
-  ressources: z.array(z.nativeEnum(RessourceType)).optional(),
+  ressource_ids: z.array(z.string().uuid()).optional(),
 })
 
 export const CreateSuiviMaraudeSchema = z.object({
   maraude_id: z.string().uuid().optional(),
   rencontre_id: z.string().uuid().optional(),
   date_debut: z.string().datetime({ offset: true }),
-  mesures: z.array(z.nativeEnum(MesureType)).optional(),
+  type_maraude_ids: z.array(z.string().uuid()).optional(),
   notes: z.string().optional(),
   personnes: z.array(SuiviPersonneSchema).min(1, 'Au moins une personne est requise'),
 })
 
 export const UpdateSuiviMaraudeSchema = z.object({
   date_sortie: z.string().datetime({ offset: true }).nullable().optional(),
-  mesures: z.array(z.nativeEnum(MesureType)).optional(),
+  type_maraude_ids: z.array(z.string().uuid()).optional(),
   notes: z.string().optional(),
 })
 
@@ -50,7 +45,7 @@ export const UpdateSuiviMaraudeSchema = z.object({
 
 export const UpdatePersonneSituationInitialeSchema = z.object({
   logement_ids: z.array(z.string().uuid()).optional(),
-  situation_familiale: z.nativeEnum(SituationFamiliale).nullable().optional(),
+  situation_familiale_id: z.string().uuid().nullable().optional(),
   zones_stationnement: z.array(z.nativeEnum(ZoneStationnement)).optional(),
   notes: z.string().nullable().optional(),
 })
@@ -70,7 +65,7 @@ export const UpdatePersonneSituationFinaleSchema = z.object({
   budget_mesures: z.array(z.nativeEnum(MesureBudget)).optional(),
   insertion_orientation: z.array(z.nativeEnum(InsertionOrientation)).optional(),
   insertion_aides: z.array(z.nativeEnum(InsertionAide)).optional(),
-  situation_finale_logement: z.nativeEnum(LogementFinal).nullable().optional(),
+  situation_finale_logement_id: z.string().uuid().nullable().optional(),
   notes: z.string().nullable().optional(),
 })
 
@@ -78,9 +73,9 @@ export const UpdatePersonneSituationFinaleSchema = z.object({
 
 export const UpdateSuiviPersonneSchema = z.object({
   sexe: z.nativeEnum(Sexe).nullable().optional(),
-  tranche_age: z.nativeEnum(TrancheAge).nullable().optional(),
+  tranche_age_id: z.string().uuid().nullable().optional(),
   origine: z.nativeEnum(Origine).nullable().optional(),
-  ressources: z.array(z.nativeEnum(RessourceType)).optional(),
+  ressource_ids: z.array(z.string().uuid()).optional(),
 })
 
 // ── Journal de bord ───────────────────────────────────────

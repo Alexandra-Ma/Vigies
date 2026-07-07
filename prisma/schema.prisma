@@ -15,35 +15,12 @@ enum Sexe {
   F
 }
 
-enum TrancheAge {
-  AGE_0_6
-  AGE_7_15
-  AGE_16_24
-  AGE_25_36
-  AGE_37_45
-  AGE_46_59
-  AGE_60_PLUS
-}
-
 enum Origine {
   NATIONALITE_FRANCAISE
   UE
   HORS_UE
   ORIGINE_DEPARTEMENT
   AUTRE_DEPARTEMENT
-}
-
-enum MesureType {
-  JEUNES_MARAUDE_MIXTE
-  FAMILLE_MARAUDE_MIXTE
-  EMR
-}
-
-enum SituationFamiliale {
-  PERSONNE_SEULE
-  FAMILLE_MONOPARENTALE
-  COUPLE_SANS_ENFANT
-  COUPLE_AVEC_ENFANT
 }
 
 enum ZoneStationnement {
@@ -62,18 +39,6 @@ enum ZoneStationnement {
   SALSES_LE_CHATEAU
   SAINT_LAURENT_SALANQUE
   HORS_DEPARTEMENT
-}
-
-enum RessourceType {
-  SANS_RESSOURCES
-  RSA_SOCLE
-  RSA_ACTIVITE
-  RSA_MAJORE
-  AAH
-  POLE_EMPLOI
-  GARANTIE_JEUNE
-  FORMATION_TRAVAIL
-  RETRAITE
 }
 
 // ──────────────────────────────────────────────────────────
@@ -185,22 +150,6 @@ enum InsertionAide {
   AIDES_DECLARATIONS
 }
 
-enum LogementFinal {
-  LOGEMENT_PRIVE
-  LOGEMENT_PUBLIC
-  IML
-  MAISON_RETRAITE
-  ACT
-  HEBERGEMENT_TIERS
-  MAISON_RELAIS
-  LHSS
-  RUE
-  CHRS
-  CARAVANE
-  SQUAT
-  BIDONVILLE
-}
-
 // ──────────────────────────────────────────────────────────
 // Enums – Accompagnement social par personne
 // ──────────────────────────────────────────────────────────
@@ -290,6 +239,7 @@ model Logement {
 
   situations           PersonneSituation[]              @relation("LogementPersonneSituation")
   situations_initiales SuiviPersonneSituationInitiale[] @relation("LogementSituationInitiale")
+  situations_finales   SuiviPersonneSituationFinale[]   @relation("LogementSituationFinale")
 
   @@index([label])
 }
@@ -299,8 +249,40 @@ model RessourceFinanciere {
   label    String
   archived Boolean @default(false)
 
-  situations         PersonneSituation[]            @relation("RessourceFinancierePersonneSituation")
-  situations_finales SuiviPersonneSituationFinale[] @relation("RessourceFinanciereSituationFinale")
+  situations         PersonneSituation[]             @relation("RessourceFinancierePersonneSituation")
+  situations_finales SuiviPersonneSituationFinale[]  @relation("RessourceFinanciereSituationFinale")
+  suivi_personnes    SuiviMaraudePersonneRessource[]
+
+  @@index([label])
+}
+
+model TrancheAge {
+  id       String  @id @default(uuid())
+  label    String
+  archived Boolean @default(false)
+
+  persons         Person[]
+  suivi_personnes SuiviMaraudePersonne[]
+
+  @@index([label])
+}
+
+model SituationFamiliale {
+  id       String  @id @default(uuid())
+  label    String
+  archived Boolean @default(false)
+
+  situations_initiales SuiviPersonneSituationInitiale[]
+
+  @@index([label])
+}
+
+model TypeMaraude {
+  id       String  @id @default(uuid())
+  label    String
+  archived Boolean @default(false)
+
+  suivis SuiviMaraude[] @relation("SuiviMaraudeTypeMaraude")
 
   @@index([label])
 }
@@ -420,19 +402,20 @@ model PersonneSituation {
 // ──────────────────────────────────────────────────────────
 
 model Person {
-  id          String      @id @default(uuid())
-  first_name  String?
-  last_name   String?
-  alias       String?
-  description String?
-  phone       String?
-  email       String?
-  sexe        Sexe?
-  tranche_age TrancheAge?
-  origine     Origine?
-  created_at  DateTime    @default(now())
-  updated_at  DateTime    @updatedAt
+  id             String   @id @default(uuid())
+  first_name     String?
+  last_name      String?
+  alias          String?
+  description    String?
+  phone          String?
+  email          String?
+  sexe           Sexe?
+  tranche_age_id String?
+  origine        Origine?
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
 
+  tranche_age    TrancheAge?            @relation(fields: [tranche_age_id], references: [id], onDelete: SetNull)
   suivis_maraude SuiviMaraudePersonne[]
   rencontres     RencontrePersonne[]
   center_visits  CenterVisitPerson[]
@@ -445,76 +428,90 @@ model Person {
 // ──────────────────────────────────────────────────────────
 
 model SuiviMaraude {
-  id           String       @id @default(uuid())
+  id           String    @id @default(uuid())
   maraude_id   String?
   rencontre_id String?
   date_debut   DateTime
   date_sortie  DateTime?
-  mesures      MesureType[]
   notes        String?
-  created_at   DateTime     @default(now())
-  updated_at   DateTime     @updatedAt
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
 
-  maraude   Maraude?               @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
-  rencontre Rencontre?             @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
-  personnes SuiviMaraudePersonne[]
-  journal   SuiviJournalEntry[]
+  maraude       Maraude?               @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
+  rencontre     Rencontre?             @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
+  personnes     SuiviMaraudePersonne[]
+  journal       SuiviJournalEntry[]
+  types_maraude TypeMaraude[]          @relation("SuiviMaraudeTypeMaraude")
 }
 
 model SuiviMaraudePersonne {
-  suivi_id    String
-  person_id   String
-  sexe        Sexe?
-  tranche_age TrancheAge?
-  origine     Origine?
-  ressources  RessourceType[]
-  created_at  DateTime        @default(now())
+  suivi_id       String
+  person_id      String
+  sexe           Sexe?
+  tranche_age_id String?
+  origine        Origine?
+  created_at     DateTime @default(now())
 
   suivi              SuiviMaraude                    @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
   person             Person                          @relation(fields: [person_id], references: [id])
+  tranche_age        TrancheAge?                     @relation(fields: [tranche_age_id], references: [id], onDelete: SetNull)
   accompagnements    SuiviPersonneAccompagnement[]
   situation_initiale SuiviPersonneSituationInitiale?
   situation_finale   SuiviPersonneSituationFinale?
+  ressources         SuiviMaraudePersonneRessource[]
 
   @@id([suivi_id, person_id])
 }
 
-model SuiviPersonneSituationInitiale {
-  id                  String              @id @default(uuid())
-  suivi_id            String
-  person_id           String
-  situation_familiale SituationFamiliale?
-  zones_stationnement ZoneStationnement[]
-  notes               String?
+model SuiviMaraudePersonneRessource {
+  suivi_id     String
+  person_id    String
+  ressource_id String
 
   personne  SuiviMaraudePersonne @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
-  logements Logement[]           @relation("LogementSituationInitiale")
+  ressource RessourceFinanciere  @relation(fields: [ressource_id], references: [id])
+
+  @@id([suivi_id, person_id, ressource_id])
+}
+
+model SuiviPersonneSituationInitiale {
+  id                     String              @id @default(uuid())
+  suivi_id               String
+  person_id              String
+  situation_familiale_id String?
+  zones_stationnement    ZoneStationnement[]
+  notes                  String?
+
+  personne            SuiviMaraudePersonne @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
+  situation_familiale SituationFamiliale?  @relation(fields: [situation_familiale_id], references: [id], onDelete: SetNull)
+  logements           Logement[]           @relation("LogementSituationInitiale")
 
   @@unique([suivi_id, person_id])
 }
 
 model SuiviPersonneSituationFinale {
-  id                        String        @id @default(uuid())
-  suivi_id                  String
-  person_id                 String
-  sante_acces_droits        AccesDroits[]
-  sante_acces_soins         AccesSoins[]
-  sante_prevention          PreventionSante[]
-  mesure_enfance_placement  Boolean                @default(false)
-  mesure_enfance_educative  Boolean                @default(false)
-  logement_asll_projet      AsllProjet[]
-  logement_asll_acces       AsllAcces[]
-  logement_asll_maintien    AsllMaintien[]
-  mediation_tiers           MediationTiers[]
-  mediation_finalite        MediationFinalite[]
-  budget_mesures            MesureBudget[]
-  insertion_orientation     InsertionOrientation[]
-  insertion_aides           InsertionAide[]
-  situation_finale_logement LogementFinal?
-  notes                     String?
+  id                           String                 @id @default(uuid())
+  suivi_id                     String
+  person_id                    String
+  sante_acces_droits           AccesDroits[]
+  sante_acces_soins            AccesSoins[]
+  sante_prevention             PreventionSante[]
+  mesure_enfance_placement     Boolean                @default(false)
+  mesure_enfance_educative     Boolean                @default(false)
+  logement_asll_projet         AsllProjet[]
+  logement_asll_acces          AsllAcces[]
+  logement_asll_maintien       AsllMaintien[]
+  mediation_tiers              MediationTiers[]
+  mediation_finalite           MediationFinalite[]
+  budget_mesures               MesureBudget[]
+  insertion_orientation        InsertionOrientation[]
+  insertion_aides              InsertionAide[]
+  situation_finale_logement_id String?
+  notes                        String?
 
-  personne   SuiviMaraudePersonne  @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
-  ressources RessourceFinanciere[] @relation("RessourceFinanciereSituationFinale")
+  personne                  SuiviMaraudePersonne  @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
+  ressources                RessourceFinanciere[] @relation("RessourceFinanciereSituationFinale")
+  situation_finale_logement Logement?             @relation("LogementSituationFinale", fields: [situation_finale_logement_id], references: [id], onDelete: SetNull)
 
   @@unique([suivi_id, person_id])
 }
@@ -549,9 +546,9 @@ model SuiviPersonneAccompagnement {
   created_at       DateTime             @default(now())
   updated_at       DateTime             @updatedAt
 
-  personne      SuiviMaraudePersonne  @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
-  mesure_ref    Mesure?               @relation(fields: [mesure_id], references: [id], onDelete: SetNull)
-  statut_entite MesureStatut?         @relation(fields: [statut_entite_id], references: [id], onDelete: SetNull)
+  personne      SuiviMaraudePersonne @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
+  mesure_ref    Mesure?              @relation(fields: [mesure_id], references: [id], onDelete: SetNull)
+  statut_entite MesureStatut?        @relation(fields: [statut_entite_id], references: [id], onDelete: SetNull)
 }
 
 // ──────────────────────────────────────────────────────────
@@ -628,13 +625,13 @@ model RencontrePersonne {
 }
 
 model SocialAction {
-  id                  String     @id @default(uuid())
-  person_id           String
-  action_date         DateTime   @default(now())
-  action_type         ActionType
-  description         String
-  outcome             String?
-  next_step           String?
+  id              String     @id @default(uuid())
+  person_id       String
+  action_date     DateTime   @default(now())
+  action_type     ActionType
+  description     String
+  outcome         String?
+  next_step       String?
   rencontre_id    String?
   center_visit_id Int?
   created_at      DateTime   @default(now())

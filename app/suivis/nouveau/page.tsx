@@ -7,32 +7,16 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useReferentiel } from '@/lib/hooks/useReferentiel'
 
 // ── Libellés enums ──────────────────────────────────────────
 const SEXE_OPTIONS = [{ val: 'H', label: 'H' }, { val: 'F', label: 'F' }]
-const AGE_OPTIONS = [
-  { val: 'AGE_0_6', label: '0-6' }, { val: 'AGE_7_15', label: '7-15' },
-  { val: 'AGE_16_24', label: '16-24' }, { val: 'AGE_25_36', label: '25-36' },
-  { val: 'AGE_37_45', label: '37-45' }, { val: 'AGE_46_59', label: '46-59' },
-  { val: 'AGE_60_PLUS', label: '60+' },
-]
 const ORIGINE_OPTIONS = [
   { val: 'NATIONALITE_FRANCAISE', label: 'Française' },
   { val: 'UE', label: 'UE' },
   { val: 'HORS_UE', label: 'Hors-UE' },
   { val: 'ORIGINE_DEPARTEMENT', label: 'Dép. 66' },
   { val: 'AUTRE_DEPARTEMENT', label: 'Autre dép.' },
-]
-const RESSOURCE_OPTIONS = [
-  { val: 'SANS_RESSOURCES', label: 'Sans ressources' },
-  { val: 'RSA_SOCLE', label: 'RSA socle' },
-  { val: 'RSA_ACTIVITE', label: 'RSA activité' },
-  { val: 'RSA_MAJORE', label: 'RSA majoré' },
-  { val: 'AAH', label: 'AAH' },
-  { val: 'POLE_EMPLOI', label: 'Pôle emploi' },
-  { val: 'GARANTIE_JEUNE', label: 'Garantie jeune' },
-  { val: 'FORMATION_TRAVAIL', label: 'Formation / travail' },
-  { val: 'RETRAITE', label: 'Retraite' },
 ]
 
 // ── Types locaux ─────────────────────────────────────────────
@@ -43,14 +27,16 @@ type PersonResult = {
   last_name: string | null
 }
 
+type ReferentielItem = { id: string; label: string }
+
 type PersonneDraft = {
   tempId: string
   person_id: string
   label: string
   sexe: string
-  tranche_age: string
+  tranche_age_id: string
   origine: string
-  ressources: string[]
+  ressource_ids: string[]
 }
 
 // ── Composants utilitaires ───────────────────────────────────
@@ -88,18 +74,22 @@ function initials(label: string): string {
 // ── Carte démographique d'une personne du suivi ──────────────
 function PersonneCard({
   personne,
+  trancheAges,
+  ressources,
   onChange,
   onRemove,
 }: {
   personne: PersonneDraft
+  trancheAges: ReferentielItem[]
+  ressources: ReferentielItem[]
   onChange: (updates: Partial<PersonneDraft>) => void
   onRemove: () => void
 }) {
   const toggleRessource = (val: string) =>
     onChange({
-      ressources: personne.ressources.includes(val)
-        ? personne.ressources.filter(r => r !== val)
-        : [...personne.ressources, val],
+      ressource_ids: personne.ressource_ids.includes(val)
+        ? personne.ressource_ids.filter(r => r !== val)
+        : [...personne.ressource_ids, val],
     })
 
   return (
@@ -132,8 +122,8 @@ function PersonneCard({
         <div>
           <Label className="mb-1.5 block text-[11px]">Tranche d&apos;âge</Label>
           <div className="flex flex-wrap gap-2">
-            {AGE_OPTIONS.map(o => (
-              <ToggleBtn key={o.val} active={personne.tranche_age === o.val} onClick={() => onChange({ tranche_age: personne.tranche_age === o.val ? '' : o.val })} className="h-9 px-3">
+            {trancheAges.map(o => (
+              <ToggleBtn key={o.id} active={personne.tranche_age_id === o.id} onClick={() => onChange({ tranche_age_id: personne.tranche_age_id === o.id ? '' : o.id })} className="h-9 px-3">
                 {o.label}
               </ToggleBtn>
             ))}
@@ -154,8 +144,8 @@ function PersonneCard({
         <div>
           <Label className="mb-1.5 block text-[11px]">Ressources</Label>
           <div className="flex flex-wrap gap-2">
-            {RESSOURCE_OPTIONS.map(o => (
-              <ToggleBtn key={o.val} active={personne.ressources.includes(o.val)} onClick={() => toggleRessource(o.val)} className="h-9 px-3">
+            {ressources.map(o => (
+              <ToggleBtn key={o.id} active={personne.ressource_ids.includes(o.id)} onClick={() => toggleRessource(o.id)} className="h-9 px-3">
                 {o.label}
               </ToggleBtn>
             ))}
@@ -178,6 +168,8 @@ export default function NouveauSuiviPage() {
   const [searching, setSearching] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const trancheAges = useReferentiel<ReferentielItem>('/api/referentiels/tranches-age')
+  const ressources = useReferentiel<ReferentielItem>('/api/referentiels/ressources')
 
   const alreadyAdded = useMemo(() => new Set(personnes.map(p => p.person_id)), [personnes])
 
@@ -200,7 +192,7 @@ export default function NouveauSuiviPage() {
       tempId: Math.random().toString(),
       person_id: p.id,
       label: personLabel(p),
-      sexe: '', tranche_age: '', origine: '', ressources: [],
+      sexe: '', tranche_age_id: '', origine: '', ressource_ids: [],
     }])
     setQuery('')
     setResults([])
@@ -228,9 +220,9 @@ export default function NouveauSuiviPage() {
           personnes: personnes.map(p => ({
             person_id: p.person_id,
             sexe: p.sexe || undefined,
-            tranche_age: p.tranche_age || undefined,
+            tranche_age_id: p.tranche_age_id || undefined,
             origine: p.origine || undefined,
-            ressources: p.ressources.length > 0 ? p.ressources : undefined,
+            ressource_ids: p.ressource_ids.length > 0 ? p.ressource_ids : undefined,
           })),
         }),
       })
@@ -332,6 +324,8 @@ export default function NouveauSuiviPage() {
             <PersonneCard
               key={p.tempId}
               personne={p}
+              trancheAges={trancheAges}
+              ressources={ressources}
               onChange={updates => updatePersonne(p.tempId, updates)}
               onRemove={() => removePersonne(p.tempId)}
             />

@@ -23,17 +23,13 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui/sheet'
+import { useReferentiel } from '@/lib/hooks/useReferentiel'
 
 const ICON_MAP: Record<string, React.ElementType> = {
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
 }
 
-const MESURE_LABELS: Record<string, string> = {
-  JEUNES_MARAUDE_MIXTE: 'Jeunes',
-  FAMILLE_MARAUDE_MIXTE: 'Famille',
-  EMR: 'EMR',
-}
-
+type ReferentielItem = { id: string; label: string }
 
 type Step = 'personnes' | 'suivi' | 'presta'
 
@@ -41,7 +37,7 @@ interface PersonneDraft {
   tempId: string
   alias: string
   sexe: string
-  age: string
+  trancheAge: ReferentielItem | null
   origine: string
   isNew: boolean
   existingId?: string
@@ -104,12 +100,14 @@ function InteractionSheet({
   onSubmit,
   initialValues,
   isEditing = false,
+  typesMaraude,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (e: Omit<Encounter, 'id'>) => void
   initialValues?: Omit<Encounter, 'id'>
   isEditing?: boolean
+  typesMaraude: ReferentielItem[]
 }) {
   const [step, setStep] = useState<Step>('personnes')
   const [personnes, setPersonnes] = useState<PersonneDraft[]>([])
@@ -119,7 +117,7 @@ function InteractionSheet({
   const [searching, setSearching] = useState(false)
   const [quickAlias, setQuickAlias] = useState('')
   const [quickSexe, setQuickSexe] = useState('')
-  const [quickAge, setQuickAge] = useState('')
+  const [quickTrancheAge, setQuickTrancheAge] = useState<ReferentielItem | null>(null)
   const [quickOrigine, setQuickOrigine] = useState('')
   const [mesureType, setMesureType] = useState('')
   const [situationFamiliale, setSituationFamiliale] = useState('')
@@ -128,6 +126,8 @@ function InteractionSheet({
   const [notes, setNotes] = useState('')
   const [zone, setZone] = useState(ZONES[0])
   const [prestations, setPrestations] = useState<Prestation[]>([])
+  const trancheAges = useReferentiel<ReferentielItem>('/api/referentiels/tranches-age')
+  const situationsFamiliales = useReferentiel<ReferentielItem>('/api/referentiels/situations-familiales')
 
   useEffect(() => {
     fetch('/api/prestations?context=maraude&active=true')
@@ -141,7 +141,7 @@ function InteractionSheet({
       const t = setTimeout(() => {
         setStep('personnes')
         setPersonnes([]); setAddingPerson(true)
-        setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
+        setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickTrancheAge(null); setQuickOrigine('')
         setMesureType(''); setSituationFamiliale(''); setNoteSuivi('')
         setPresta([]); setNotes(''); setZone(ZONES[0])
       }, 350)
@@ -179,7 +179,7 @@ function InteractionSheet({
   }, [query])
 
   const resetAddForm = () => {
-    setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickAge(''); setQuickOrigine('')
+    setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickTrancheAge(null); setQuickOrigine('')
   }
 
   const addFromSearch = (p: ApiPerson) => {
@@ -188,7 +188,7 @@ function InteractionSheet({
       tempId: Math.random().toString(),
       alias: label,
       sexe: '?',
-      age: '?',
+      trancheAge: null,
       origine: '?',
       isNew: false,
       existingId: p.id,
@@ -202,7 +202,7 @@ function InteractionSheet({
       tempId: Math.random().toString(),
       alias: quickAlias || `Inconnu·e`,
       sexe: quickSexe || '?',
-      age: quickAge || '?',
+      trancheAge: quickTrancheAge,
       origine: quickOrigine || '?',
       isNew: true,
     }])
@@ -218,7 +218,7 @@ function InteractionSheet({
     })
   }
 
-  const canAddQuick = quickAlias !== '' || quickSexe !== '' || quickAge !== ''
+  const canAddQuick = quickAlias !== '' || quickSexe !== '' || quickTrancheAge !== null
 
   const handleContinuePersonnes = () => {
     if (personnes.length >= 2) setStep('suivi')
@@ -233,7 +233,7 @@ function InteractionSheet({
         tempId: p.tempId,
         alias: p.alias,
         sexe: p.sexe,
-        age: p.age,
+        trancheAge: p.trancheAge,
         origine: p.origine,
         isNew: p.isNew,
         existingId: p.existingId,
@@ -290,7 +290,7 @@ function InteractionSheet({
                       <div className="flex-1 min-w-0">
                         <p className="text-[14px] font-semibold text-(--color-text) truncate">{p.alias}</p>
                         <p className="text-[11px] text-(--color-text-muted)">
-                          {p.sexe} · {p.age} · {p.origine}
+                          {p.sexe} · {p.trancheAge?.label ?? '?'} · {p.origine}
                           {p.isNew && ' · nouveau'}
                         </p>
                       </div>
@@ -380,10 +380,10 @@ function InteractionSheet({
                     <div>
                       <Label className="mb-1.5 block">Tranche d&apos;âge</Label>
                       <div className="grid grid-cols-3 gap-2">
-                        {['0-6', '7-15', '16-24', '25-36', '37-45', '46-59', '60+'].map(a => (
+                        {trancheAges.map(t => (
                           <ToggleButton
-                            key={a} value={a} active={quickAge === a}
-                            onClick={() => setQuickAge(quickAge === a ? '' : a)}
+                            key={t.id} value={t.label} active={quickTrancheAge?.id === t.id}
+                            onClick={() => setQuickTrancheAge(quickTrancheAge?.id === t.id ? null : t)}
                             className="h-10 text-[13px] tabular-nums"
                           />
                         ))}
@@ -452,14 +452,10 @@ function InteractionSheet({
               <div>
                 <Label className="mb-2 block">Type de mesure</Label>
                 <div className="flex gap-2">
-                  {[
-                    ['JEUNES_MARAUDE_MIXTE', 'Jeunes'],
-                    ['FAMILLE_MARAUDE_MIXTE', 'Famille'],
-                    ['EMR', 'EMR'],
-                  ].map(([val, label]) => (
+                  {typesMaraude.map(t => (
                     <ToggleButton
-                      key={val} value={label} active={mesureType === val}
-                      onClick={() => setMesureType(mesureType === val ? '' : val)}
+                      key={t.id} value={t.label} active={mesureType === t.id}
+                      onClick={() => setMesureType(mesureType === t.id ? '' : t.id)}
                       className="flex-1 h-11 text-[14px]"
                     />
                   ))}
@@ -469,15 +465,10 @@ function InteractionSheet({
               <div>
                 <Label className="mb-2 block">Situation familiale</Label>
                 <div className="grid grid-cols-2 gap-2">
-                  {[
-                    ['PERSONNE_SEULE', 'Seul·e'],
-                    ['FAMILLE_MONOPARENTALE', 'Monoparentale'],
-                    ['COUPLE_SANS_ENFANT', 'Couple'],
-                    ['COUPLE_AVEC_ENFANT', 'Couple + enfants'],
-                  ].map(([val, label]) => (
+                  {situationsFamiliales.map(s => (
                     <ToggleButton
-                      key={val} value={label} active={situationFamiliale === val}
-                      onClick={() => setSituationFamiliale(situationFamiliale === val ? '' : val)}
+                      key={s.id} value={s.label} active={situationFamiliale === s.id}
+                      onClick={() => setSituationFamiliale(situationFamiliale === s.id ? '' : s.id)}
                       className="h-11 text-[13px]"
                     />
                   ))}
@@ -513,7 +504,7 @@ function InteractionSheet({
                   <div className="flex items-center gap-2 px-3 py-2 bg-(--color-warning-soft) rounded-xl">
                     <UserPlus size={14} className="text-(--color-warning)" />
                     <span className="text-[12px] font-semibold text-(--color-warning)">
-                      Nouvelle personne · {personnes[0].sexe || '?'} · {personnes[0].age || 'âge ?'}
+                      Nouvelle personne · {personnes[0].sexe || '?'} · {personnes[0].trancheAge?.label ?? 'âge ?'}
                     </span>
                   </div>
                 ) : (
@@ -523,7 +514,7 @@ function InteractionSheet({
                     </div>
                     <div className="flex-1">
                       <p className="text-[14px] font-semibold text-(--color-text)">{personnes[0].alias}</p>
-                      <p className="text-[12px] text-(--color-text-muted)">{personnes[0].sexe} · {personnes[0].age}</p>
+                      <p className="text-[12px] text-(--color-text-muted)">{personnes[0].sexe} · {personnes[0].trancheAge?.label}</p>
                     </div>
                     <button onClick={() => setStep('personnes')} className="text-[12px] font-semibold text-(--color-primary) cursor-pointer">
                       Changer
@@ -535,7 +526,7 @@ function InteractionSheet({
                   <Users size={14} className="text-(--color-primary)" />
                   <span className="text-[12px] font-semibold text-(--color-primary)">
                     {personnes.length} personnes · Suivi commun
-                    {mesureType ? ` · ${MESURE_LABELS[mesureType]}` : ''}
+                    {mesureType ? ` · ${typesMaraude.find(t => t.id === mesureType)?.label}` : ''}
                   </span>
                   <button onClick={() => setStep('suivi')} className="ml-auto text-[12px] font-semibold text-(--color-primary) cursor-pointer">
                     Modifier
@@ -623,16 +614,6 @@ function InteractionSheet({
   )
 }
 
-const AGE_TO_TRANCHE: Record<string, string> = {
-  '0-6': 'AGE_0_6',
-  '7-15': 'AGE_7_15',
-  '16-24': 'AGE_16_24',
-  '25-36': 'AGE_25_36',
-  '37-45': 'AGE_37_45',
-  '46-59': 'AGE_46_59',
-  '60+': 'AGE_60_PLUS',
-}
-
 const ORIGINE_TO_DB: Record<string, string> = {
   FR: 'NATIONALITE_FRANCAISE',
   UE: 'UE',
@@ -653,7 +634,7 @@ async function saveEncounters(maraudeId: string, encounters: Encounter[]): Promi
           alias,
           description: alias ? undefined : `Rencontré·e le ${new Date().toLocaleDateString('fr-FR')}`,
           ...(p.sexe === 'F' || p.sexe === 'H' ? { sexe: p.sexe } : {}),
-          ...(AGE_TO_TRANCHE[p.age] ? { tranche_age: AGE_TO_TRANCHE[p.age] } : {}),
+          ...(p.trancheAge ? { tranche_age_id: p.trancheAge.id } : {}),
           ...(ORIGINE_TO_DB[p.origine] ? { origine: ORIGINE_TO_DB[p.origine] } : {}),
         })
       }
@@ -684,6 +665,7 @@ export default function MaraudeEnCoursPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [maraudeInfo, setMaraudeInfo] = useState<{ id: string; zone: string; agents: string[] } | null>(null)
   const [terminating, setTerminating] = useState(false)
+  const typesMaraude = useReferentiel<ReferentielItem>('/api/referentiels/types-maraude')
 
   useEffect(() => {
     try {
@@ -809,7 +791,7 @@ export default function MaraudeEnCoursPage() {
                         </p>
                         <p className="text-[12px] text-(--color-text-muted)">
                           {e.time} · {e.personnes.length} personnes · Suivi
-                          {e.mesureType ? ` ${MESURE_LABELS[e.mesureType]}` : ''}
+                          {e.mesureType ? ` ${typesMaraude.find(t => t.id === e.mesureType)?.label ?? ''}` : ''}
                           {e.zone ? ` · ${e.zone}` : ''}
                         </p>
                       </>
@@ -818,7 +800,7 @@ export default function MaraudeEnCoursPage() {
                         <p className="text-[15px] font-semibold text-(--color-text)">{first.alias}</p>
                         <p className="text-[12px] text-(--color-text-muted)">
                           {e.time}
-                          {first.age && first.age !== '?' ? ` · ${first.age}` : ''}
+                          {first.trancheAge ? ` · ${first.trancheAge.label}` : ''}
                           {first.sexe && first.sexe !== '?' ? ` · ${first.sexe}` : ''}
                           {e.zone ? ` · ${e.zone}` : ''}
                           {first.isNew ? ' · NOUVEAU' : ''}
@@ -867,6 +849,7 @@ export default function MaraudeEnCoursPage() {
         onSubmit={handleAddEncounter}
         initialValues={editingEncounter}
         isEditing={!!editingId}
+        typesMaraude={typesMaraude}
       />
     </div>
   )

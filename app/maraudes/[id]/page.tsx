@@ -12,7 +12,7 @@ import { Avatar } from '@/components/ui/Avatar'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-type PersonItem = { id: string; alias: string | null; first_name: string | null; last_name: string | null; sexe: string | null; tranche_age: string | null; origine: string | null }
+type PersonItem = { id: string; alias: string | null; first_name: string | null; last_name: string | null; sexe: string | null; tranche_age_id: string | null; origine: string | null }
 type RencontrePersonneItem = { person_id: string; person: PersonItem }
 type SuiviPersonneItem = { person_id: string; person: PersonItem }
 
@@ -217,7 +217,7 @@ function RencontreCard({
           personnes: rencontre.personnes.map(rp => ({
             person_id: rp.person_id,
             ...(rp.person.sexe === 'H' || rp.person.sexe === 'F' ? { sexe: rp.person.sexe } : {}),
-            ...(rp.person.tranche_age ? { tranche_age: rp.person.tranche_age } : {}),
+            ...(rp.person.tranche_age_id ? { tranche_age_id: rp.person.tranche_age_id } : {}),
             ...(rp.person.origine ? { origine: rp.person.origine } : {}),
           })),
         }),

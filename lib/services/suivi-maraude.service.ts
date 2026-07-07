@@ -14,11 +14,14 @@ const suiviInclude = {
   personnes: {
     include: {
       person: true,
-      situation_initiale: { include: { logements: true } },
-      situation_finale: { include: { ressources: true } },
+      tranche_age: true,
+      ressources: { include: { ressource: true } },
+      situation_initiale: { include: { logements: true, situation_familiale: true } },
+      situation_finale: { include: { ressources: true, situation_finale_logement: true } },
     },
   },
   maraude: true,
+  types_maraude: true,
 }
 
 export async function createSuivi(data: CreateSuiviMaraudeInput) {
@@ -44,15 +47,17 @@ export async function createSuivi(data: CreateSuiviMaraudeInput) {
       ...(data.maraude_id ? { maraude: { connect: { id: data.maraude_id } } } : {}),
       ...(data.rencontre_id ? { rencontre: { connect: { id: data.rencontre_id } } } : {}),
       date_debut: new Date(data.date_debut),
-      mesures: data.mesures ?? [],
+      types_maraude: { connect: (data.type_maraude_ids ?? []).map((id) => ({ id })) },
       notes: data.notes,
       personnes: {
         create: data.personnes.map((p) => ({
           person_id: p.person_id,
           sexe: p.sexe,
-          tranche_age: p.tranche_age,
+          tranche_age_id: p.tranche_age_id,
           origine: p.origine,
-          ressources: p.ressources ?? [],
+          ressources: {
+            create: (p.ressource_ids ?? []).map((ressource_id) => ({ ressource_id })),
+          },
         })),
       },
     },
@@ -85,6 +90,7 @@ export async function listSuivis(filters?: {
     },
     include: {
       personnes: { include: { person: true } },
+      types_maraude: true,
     },
     orderBy: { date_debut: 'desc' },
   })
@@ -98,7 +104,9 @@ export async function closeSuivi(id: string, data: UpdateSuiviMaraudeInput) {
       ...(data.date_sortie !== undefined && {
         date_sortie: data.date_sortie ? new Date(data.date_sortie) : null,
       }),
-      ...(data.mesures !== undefined && { mesures: data.mesures }),
+      ...(data.type_maraude_ids !== undefined && {
+        types_maraude: { set: data.type_maraude_ids.map((id) => ({ id })) },
+      }),
       ...(data.notes !== undefined && { notes: data.notes }),
     },
     include: suiviInclude,
@@ -121,14 +129,14 @@ export async function upsertPersonneSituationInitiale(
     create: {
       suivi_id: suiviId,
       person_id: personId,
-      situation_familiale: data.situation_familiale ?? null,
+      situation_familiale_id: data.situation_familiale_id ?? null,
       zones_stationnement: data.zones_stationnement ?? [],
       notes: data.notes ?? null,
       logements: { connect: logementConnect },
     },
     update: {
-      ...(data.situation_familiale !== undefined && {
-        situation_familiale: data.situation_familiale,
+      ...(data.situation_familiale_id !== undefined && {
+        situation_familiale_id: data.situation_familiale_id,
       }),
       ...(data.zones_stationnement !== undefined && {
         zones_stationnement: data.zones_stationnement,
@@ -138,7 +146,7 @@ export async function upsertPersonneSituationInitiale(
         logements: { set: logementConnect },
       }),
     },
-    include: { logements: true },
+    include: { logements: true, situation_familiale: true },
   })
 }
 
@@ -171,7 +179,7 @@ export async function upsertPersonneSituationFinale(
       budget_mesures: data.budget_mesures ?? [],
       insertion_orientation: data.insertion_orientation ?? [],
       insertion_aides: data.insertion_aides ?? [],
-      situation_finale_logement: data.situation_finale_logement ?? null,
+      situation_finale_logement_id: data.situation_finale_logement_id ?? null,
       notes: data.notes ?? null,
       ressources: { connect: ressourceConnect },
     },
@@ -189,13 +197,13 @@ export async function upsertPersonneSituationFinale(
       ...(data.budget_mesures !== undefined && { budget_mesures: data.budget_mesures }),
       ...(data.insertion_orientation !== undefined && { insertion_orientation: data.insertion_orientation }),
       ...(data.insertion_aides !== undefined && { insertion_aides: data.insertion_aides }),
-      ...(data.situation_finale_logement !== undefined && { situation_finale_logement: data.situation_finale_logement }),
+      ...(data.situation_finale_logement_id !== undefined && { situation_finale_logement_id: data.situation_finale_logement_id }),
       ...(data.notes !== undefined && { notes: data.notes }),
       ...(data.ressource_ids !== undefined && {
         ressources: { set: ressourceConnect },
       }),
     },
-    include: { ressources: true },
+    include: { ressources: true, situation_finale_logement: true },
   })
 }
 
@@ -217,11 +225,16 @@ export async function updatePersonne(
     where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
     data: {
       ...(data.sexe !== undefined && { sexe: data.sexe }),
-      ...(data.tranche_age !== undefined && { tranche_age: data.tranche_age }),
+      ...(data.tranche_age_id !== undefined && { tranche_age_id: data.tranche_age_id }),
       ...(data.origine !== undefined && { origine: data.origine }),
-      ...(data.ressources !== undefined && { ressources: data.ressources }),
+      ...(data.ressource_ids !== undefined && {
+        ressources: {
+          deleteMany: {},
+          create: data.ressource_ids.map((ressource_id) => ({ ressource_id })),
+        },
+      }),
     },
-    include: { person: true },
+    include: { person: true, tranche_age: true, ressources: { include: { ressource: true } } },
   })
 }
 
