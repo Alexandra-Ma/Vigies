@@ -47,7 +47,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       where: { id },
       include: {
         rencontres: {
-          include: { rencontre: { include: { maraude: true } } },
+          include: { rencontre: { include: { maraude: { include: { zone: true } }, zone: true } } },
           take: 50,
         },
         suivis_maraude: {
@@ -96,7 +96,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       type: 'maraude' as const,
       date: rp.rencontre.maraude?.date ?? rp.rencontre.created_at,
       recordedAt: rp.rencontre.created_at,
-      zone: rp.rencontre.location_specific ?? rp.rencontre.maraude?.zone ?? null,
+      zone: rp.rencontre.zone?.label ?? rp.rencontre.maraude?.zone?.label ?? null,
       presta: rp.rencontre.services_provided,
       notes: rp.rencontre.observations ?? null,
       suivi_id: rencontreToSuivi.get(rp.rencontre.id) ?? null,

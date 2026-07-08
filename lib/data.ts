@@ -1,12 +1,5 @@
 import type { Personne, HistoriqueEntry, Venue, StatsHebdo } from './types'
 
-export const ZONES = [
-  'Perpignan Centre', 'Perpignan Est', 'Perpignan Nord',
-  'Saint-Estève', 'Millas', 'Le Soler', 'Canet-en-Roussillon',
-]
-
-export const TRANCHES_AGE = ['0-6', '7-15', '16-24', '25-39', '40-59', '60+'] as const
-
 export const PERSONNES: Personne[] = [
   {
     id: 'p1', alias: 'Marc D.', age: '40-59', sexe: 'H',

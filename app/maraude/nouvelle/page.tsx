@@ -2,14 +2,14 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, MapPin, ChevronDown, Users, Play } from 'lucide-react'
-import { ZONES } from '@/lib/data'
+import { ChevronLeft, MapPin, Users, Play } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
+import { ZoneCombobox, type ZoneItem } from '@/components/ui/ZoneCombobox'
 
 export default function NouvelleMaraudePage() {
   const router = useRouter()
-  const [zone, setZone] = useState('Perpignan Est')
+  const [zone, setZone] = useState<ZoneItem | null>(null)
   const [agents, setAgents] = useState(['LM'])
   const [starting, setStarting] = useState(false)
 
@@ -17,7 +17,7 @@ export default function NouvelleMaraudePage() {
     setAgents(prev => prev.includes(a) ? prev.filter(x => x !== a) : [...prev, a])
 
   const handleStart = async () => {
-    if (agents.length === 0 || starting) return
+    if (agents.length === 0 || !zone || starting) return
     setStarting(true)
     try {
       const now = new Date()
@@ -28,13 +28,13 @@ export default function NouvelleMaraudePage() {
         body: JSON.stringify({
           date,
           start_time: now.toISOString(),
-          zone,
+          zone_id: zone.id,
           team_members: agents,
         }),
       })
       if (!res.ok) throw new Error('Erreur création maraude')
       const maraude = await res.json()
-      sessionStorage.setItem('maraude_en_cours', JSON.stringify({ id: maraude.id, zone, agents }))
+      sessionStorage.setItem('maraude_en_cours', JSON.stringify({ id: maraude.id, zone: zone.label, agents }))
       router.push('/maraude/en-cours')
     } catch {
       setStarting(false)
@@ -59,16 +59,7 @@ export default function NouvelleMaraudePage() {
           <h2 className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide mb-3 flex items-center gap-1.5">
             <MapPin size={12} />Zone de maraude
           </h2>
-          <div className="relative">
-            <select
-              value={zone}
-              onChange={e => setZone(e.target.value)}
-              className="w-full h-12 pl-4 pr-10 rounded-xl border border-(--color-border) bg-(--color-surface-alt) text-(--color-text) text-[15px] font-semibold outline-none focus:border-(--color-primary) appearance-none cursor-pointer transition-colors"
-            >
-              {ZONES.map(z => <option key={z} value={z}>{z}</option>)}
-            </select>
-            <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-(--color-text-faint) pointer-events-none" />
-          </div>
+          <ZoneCombobox value={zone} onChange={setZone} placeholder="Rechercher ou créer une zone…" />
         </Card>
 
         {/* Équipe */}
@@ -127,7 +118,7 @@ export default function NouvelleMaraudePage() {
 
         {/* Info récap */}
         <div className="px-1 text-sm text-(--color-text-muted) space-y-1">
-          <p>📍 Zone : <strong className="text-(--color-text)">{zone}</strong></p>
+          <p>📍 Zone : <strong className="text-(--color-text)">{zone?.label ?? 'Non renseignée'}</strong></p>
           <p>👥 Équipe : <strong className="text-(--color-text)">{agents.length} personne{agents.length > 1 ? 's' : ''}</strong></p>
           <p>🕐 Départ : <strong className="text-(--color-text)">{new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</strong></p>
         </div>
@@ -137,7 +128,7 @@ export default function NouvelleMaraudePage() {
           full
           icon={<Play size={22} fill="currentColor" />}
           onClick={handleStart}
-          disabled={agents.length === 0 || starting}
+          disabled={agents.length === 0 || !zone || starting}
         >
           {starting ? 'Démarrage…' : 'DÉMARRER LA MARAUDE'}
         </Button>

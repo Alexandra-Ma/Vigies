@@ -36,7 +36,7 @@ export interface Encounter {
   presta: string[]
   notes?: string
   time: string
-  zone?: string
+  zone?: { id: string; label: string } | null
 }
 
 export interface HistoriqueEntry {
@@ -106,6 +106,7 @@ export type {
   TrancheAge,
   SituationFamiliale,
   TypeMaraude,
+  Zone,
   MesureTheme,
   MesureCategorie,
   Mesure,
@@ -118,7 +119,6 @@ export type {
   ActionType,
   Sexe,
   Origine,
-  ZoneStationnement,
   AccesDroits,
   AccesSoins,
   PreventionSante,

@@ -21,6 +21,11 @@ const LOGEMENTS = [
   'Tente',
   'Bidonville',
   'Rue',
+  'IML',
+  'Maison de retraite',
+  'ACT',
+  'Maison relais',
+  'LHSS',
 ]
 
 // ──────────────────────────────────────────────────────────
@@ -37,6 +42,63 @@ const RESSOURCES = [
   'Garantie Jeune',
   'Formation / travail',
   'Retraite',
+]
+
+// ──────────────────────────────────────────────────────────
+// Tranches d'âge
+// ──────────────────────────────────────────────────────────
+
+const TRANCHES_AGE = [
+  '0-6 ans',
+  '7-15 ans',
+  '16-24 ans',
+  '25-36 ans',
+  '37-45 ans',
+  '46-59 ans',
+  '60 ans et +',
+]
+
+// ──────────────────────────────────────────────────────────
+// Situations familiales
+// ──────────────────────────────────────────────────────────
+
+const SITUATIONS_FAMILIALES = [
+  'Personne seule',
+  'Famille monoparentale',
+  'Couple sans enfant',
+  'Couple avec enfant',
+]
+
+// ──────────────────────────────────────────────────────────
+// Types de maraude
+// ──────────────────────────────────────────────────────────
+
+const TYPES_MARAUDE = [
+  'Jeunes maraude mixte',
+  'Famille maraude mixte',
+  'EMR',
+]
+
+// ──────────────────────────────────────────────────────────
+// Zones (stationnement)
+// ──────────────────────────────────────────────────────────
+
+const ZONES = [
+  'Perpignan',
+  'Pia',
+  'Rivesaltes',
+  'Bompas',
+  'Cabestany',
+  'Argelès-sur-Mer',
+  'Canet',
+  'Sainte-Marie',
+  'Corneilla-del-Vercol',
+  'Elne',
+  'Ille-sur-Têt',
+  'Le Soler',
+  'Salses-le-Château',
+  'Saint-Laurent-de-la-Salanque',
+  'Hors département',
 ]
 
 // ──────────────────────────────────────────────────────────
@@ -245,6 +307,18 @@ async function main() {
 
   // Ressources financières
   await seedSimple(prisma.ressourceFinanciere, RESSOURCES, 'Ressources financières')
+
+  // Zones
+  await seedSimple(prisma.zone, ZONES, 'Zones')
+
+  // Tranches d'âge
+  await seedSimple(prisma.trancheAge, TRANCHES_AGE, "Tranches d'âge")
+
+  // Situations familiales
+  await seedSimple(prisma.situationFamiliale, SITUATIONS_FAMILIALES, 'Situations familiales')
+
+  // Types de maraude
+  await seedSimple(prisma.typeMaraude, TYPES_MARAUDE, 'Types de maraude')
 
   // Statuts de mesure (unique sur label → upsert)
   let statutsCreated = 0

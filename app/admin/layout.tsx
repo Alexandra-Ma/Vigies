@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useMemo } from 'react'
-import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList, Map, Home, Users2, Wallet } from 'lucide-react'
+import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList, Map, Home, Users2, Wallet, MapPin } from 'lucide-react'
 import { ADMIN_USERS, ADMIN_ROLES } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
 import type { LucideIcon } from 'lucide-react'
@@ -20,6 +20,7 @@ function buildRail(
   situationFamilialeCount: number | null,
   logementCount: number | null,
   ressourceFinanciereCount: number | null,
+  zoneCount: number | null,
 ): RailGroup[] {
   return [
     {
@@ -54,6 +55,12 @@ function buildRail(
       ],
     },
     {
+      group: 'Terrain',
+      items: [
+        { href: '/admin/zones', label: 'Zones', icon: MapPin, count: zoneCount },
+      ],
+    },
+    {
       group: 'Système',
       items: [
         { href: '/admin/journal', label: 'Journal', icon: FileText, count: null },
@@ -74,6 +81,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [situationFamilialeCount, setSituationFamilialeCount] = useState<number | null>(null)
   const [logementCount, setLogementCount] = useState<number | null>(null)
   const [ressourceFinanciereCount, setRessourceFinanciereCount] = useState<number | null>(null)
+  const [zoneCount, setZoneCount] = useState<number | null>(null)
 
   useEffect(() => {
     fetch('/api/prestations').then(r => r.json()).then(p => setPrestaCount(p.length)).catch(() => setPrestaCount(0))
@@ -85,14 +93,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     fetch('/api/situations-familiales').then(r => r.json()).then(s => setSituationFamilialeCount(s.length)).catch(() => setSituationFamilialeCount(0))
     fetch('/api/logements').then(r => r.json()).then(l => setLogementCount(l.length)).catch(() => setLogementCount(0))
     fetch('/api/ressources-financieres').then(r => r.json()).then(r2 => setRessourceFinanciereCount(r2.length)).catch(() => setRessourceFinanciereCount(0))
+    fetch('/api/zones').then(r => r.json()).then(z => setZoneCount(z.length)).catch(() => setZoneCount(0))
   }, [])
 
   const RAIL = useMemo(
     () => buildRail(
       prestaCount, catCount, accompagnementCount, mesureCount,
-      typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount,
+      typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount,
     ),
-    [prestaCount, catCount, accompagnementCount, mesureCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount],
+    [prestaCount, catCount, accompagnementCount, mesureCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount],
   )
   const currentItem = RAIL.flatMap(g => g.items).find(item => item.href === pathname)
 

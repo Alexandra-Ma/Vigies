@@ -6,7 +6,7 @@ export const CreateRencontreSchema = z
     maraude_id: z.string().uuid('maraude_id doit être un UUID valide'),
     person_ids: z.array(z.string().uuid()).default([]),
     new_persons: z.array(CreatePersonSchema).optional(),
-    location_specific: z.string().optional(),
+    zone_id: z.string().uuid().optional(),
     needs_identified: z.array(z.string()).default([]),
     services_provided: z.array(z.string()).default([]),
     referrals: z.string().optional(),
@@ -18,7 +18,7 @@ export const CreateRencontreSchema = z
   )
 
 export const UpdateRencontreSchema = z.object({
-  location_specific: z.string().optional(),
+  zone_id: z.string().uuid().optional(),
   needs_identified: z.array(z.string()).optional(),
   services_provided: z.array(z.string()).optional(),
   referrals: z.string().optional(),

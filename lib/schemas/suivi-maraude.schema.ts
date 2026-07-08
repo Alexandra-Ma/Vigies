@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   Sexe,
   Origine,
-  ZoneStationnement,
   AccesDroits,
   AccesSoins,
   PreventionSante,
@@ -46,7 +45,7 @@ export const UpdateSuiviMaraudeSchema = z.object({
 export const UpdatePersonneSituationInitialeSchema = z.object({
   logement_ids: z.array(z.string().uuid()).optional(),
   situation_familiale_id: z.string().uuid().nullable().optional(),
-  zones_stationnement: z.array(z.nativeEnum(ZoneStationnement)).optional(),
+  zones_stationnement: z.array(z.string().uuid()).optional(),
   notes: z.string().nullable().optional(),
 })
 

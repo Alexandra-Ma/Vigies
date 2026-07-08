@@ -23,24 +23,6 @@ enum Origine {
   AUTRE_DEPARTEMENT
 }
 
-enum ZoneStationnement {
-  PERPIGNAN
-  PIA
-  RIVESALTES
-  BOMPAS
-  CABESTANY
-  ARGELES_SUR_MER
-  CANET
-  SAINTE_MARIE
-  CORNEILLA_DEL_VERCOL
-  ELNE
-  ILLE_SUR_TET
-  LE_SOLER
-  SALSES_LE_CHATEAU
-  SAINT_LAURENT_SALANQUE
-  HORS_DEPARTEMENT
-}
-
 // ──────────────────────────────────────────────────────────
 // Enums – Suivi Maraude : situation finale
 // ──────────────────────────────────────────────────────────
@@ -277,6 +259,18 @@ model SituationFamiliale {
   @@index([label])
 }
 
+model Zone {
+  id       String  @id @default(uuid())
+  label    String
+  archived Boolean @default(false)
+
+  situations_initiales SuiviPersonneSituationInitiale[] @relation("ZoneSituationInitiale")
+  maraudes             Maraude[]                        @relation("ZoneMaraude")
+  rencontres           Rencontre[]                      @relation("ZoneRencontre")
+
+  @@index([label])
+}
+
 model TypeMaraude {
   id       String  @id @default(uuid())
   label    String
@@ -475,16 +469,16 @@ model SuiviMaraudePersonneRessource {
 }
 
 model SuiviPersonneSituationInitiale {
-  id                     String              @id @default(uuid())
+  id                     String  @id @default(uuid())
   suivi_id               String
   person_id              String
   situation_familiale_id String?
-  zones_stationnement    ZoneStationnement[]
   notes                  String?
 
   personne            SuiviMaraudePersonne @relation(fields: [suivi_id, person_id], references: [suivi_id, person_id], onDelete: Cascade)
   situation_familiale SituationFamiliale?  @relation(fields: [situation_familiale_id], references: [id], onDelete: SetNull)
   logements           Logement[]           @relation("LogementSituationInitiale")
+  zones_stationnement Zone[]               @relation("ZoneSituationInitiale")
 
   @@unique([suivi_id, person_id])
 }
@@ -560,7 +554,7 @@ model Maraude {
   date          DateTime  @db.Date
   start_time    DateTime?
   end_time      DateTime?
-  zone          String?
+  zone_id       String?
   team_members  String[]
   vehicle_id    String?
   planned_route String?
@@ -568,6 +562,7 @@ model Maraude {
   created_at    DateTime  @default(now())
   updated_at    DateTime  @updatedAt
 
+  zone       Zone?          @relation("ZoneMaraude", fields: [zone_id], references: [id], onDelete: SetNull)
   rencontres Rencontre[]
   suivis     SuiviMaraude[]
 }
@@ -600,7 +595,7 @@ model CenterVisitPerson {
 model Rencontre {
   id                String   @id @default(uuid())
   maraude_id        String
-  location_specific String?
+  zone_id           String?
   needs_identified  String[]
   services_provided String[]
   referrals         String?
@@ -609,6 +604,7 @@ model Rencontre {
   updated_at        DateTime @updatedAt
 
   maraude        Maraude             @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
+  zone           Zone?               @relation("ZoneRencontre", fields: [zone_id], references: [id], onDelete: SetNull)
   personnes      RencontrePersonne[]
   social_actions SocialAction[]
   suivis         SuiviMaraude[]

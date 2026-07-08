@@ -3,11 +3,10 @@ import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ChevronLeft, MapPin, Plus, Check, ChevronDown,
+  ChevronLeft, MapPin, Plus, Check,
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
   Square, Users, Search, X, Pencil, Loader,
 } from 'lucide-react'
-import { ZONES } from '@/lib/data'
 import type { Encounter } from '@/lib/types'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +23,7 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet'
 import { useReferentiel } from '@/lib/hooks/useReferentiel'
+import { ZoneCombobox, type ZoneItem } from '@/components/ui/ZoneCombobox'
 
 const ICON_MAP: Record<string, React.ElementType> = {
   Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
@@ -124,7 +124,7 @@ function InteractionSheet({
   const [noteSuivi, setNoteSuivi] = useState('')
   const [presta, setPresta] = useState<string[]>([])
   const [notes, setNotes] = useState('')
-  const [zone, setZone] = useState(ZONES[0])
+  const [zone, setZone] = useState<ZoneItem | null>(null)
   const [prestations, setPrestations] = useState<Prestation[]>([])
   const trancheAges = useReferentiel<ReferentielItem>('/api/referentiels/tranches-age')
   const situationsFamiliales = useReferentiel<ReferentielItem>('/api/referentiels/situations-familiales')
@@ -143,7 +143,7 @@ function InteractionSheet({
         setPersonnes([]); setAddingPerson(true)
         setQuery(''); setSearchResults([]); setQuickAlias(''); setQuickSexe(''); setQuickTrancheAge(null); setQuickOrigine('')
         setMesureType(''); setSituationFamiliale(''); setNoteSuivi('')
-        setPresta([]); setNotes(''); setZone(ZONES[0])
+        setPresta([]); setNotes(''); setZone(null)
       }, 350)
       return () => clearTimeout(t)
     }
@@ -159,7 +159,7 @@ function InteractionSheet({
           .filter(Boolean) as string[]
       )
       setNotes(initialValues.notes ?? '')
-      setZone(initialValues.zone ?? ZONES[0])
+      setZone(initialValues.zone ?? null)
       setStep('personnes')
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -538,16 +538,7 @@ function InteractionSheet({
                 <Label size="xs" className="mb-2 flex items-center gap-1.5">
                   <MapPin size={12} />Zone de rencontre
                 </Label>
-                <div className="relative">
-                  <select
-                    value={zone}
-                    onChange={e => setZone(e.target.value)}
-                    className="w-full h-12 pl-4 pr-10 rounded-xl border border-(--color-border) bg-(--color-surface) text-(--color-text) text-[15px] font-semibold outline-none focus:border-(--color-primary) appearance-none cursor-pointer transition-colors"
-                  >
-                    {ZONES.map(z => <option key={z} value={z}>{z}</option>)}
-                  </select>
-                  <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-(--color-text-faint) pointer-events-none" />
-                </div>
+                <ZoneCombobox value={zone} onChange={setZone} placeholder="Rechercher ou créer une zone…" />
               </div>
 
               <div>
@@ -651,7 +642,7 @@ async function saveEncounters(maraudeId: string, encounters: Encounter[]): Promi
         new_persons,
         services_provided: enc.presta,
         observations: enc.notes || undefined,
-        location_specific: enc.zone || undefined,
+        zone_id: enc.zone?.id || undefined,
       }),
     })
   }
@@ -792,7 +783,7 @@ export default function MaraudeEnCoursPage() {
                         <p className="text-[12px] text-(--color-text-muted)">
                           {e.time} · {e.personnes.length} personnes · Suivi
                           {e.mesureType ? ` ${typesMaraude.find(t => t.id === e.mesureType)?.label ?? ''}` : ''}
-                          {e.zone ? ` · ${e.zone}` : ''}
+                          {e.zone ? ` · ${e.zone.label}` : ''}
                         </p>
                       </>
                     ) : (
@@ -802,7 +793,7 @@ export default function MaraudeEnCoursPage() {
                           {e.time}
                           {first.trancheAge ? ` · ${first.trancheAge.label}` : ''}
                           {first.sexe && first.sexe !== '?' ? ` · ${first.sexe}` : ''}
-                          {e.zone ? ` · ${e.zone}` : ''}
+                          {e.zone ? ` · ${e.zone.label}` : ''}
                           {first.isNew ? ' · NOUVEAU' : ''}
                         </p>
                       </>

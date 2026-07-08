@@ -9,6 +9,7 @@ import { Card, CardHeader, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/Button'
 import { Avatar } from '@/components/ui/Avatar'
+import { ZoneCombobox } from '@/components/ui/ZoneCombobox'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -16,9 +17,11 @@ type PersonItem = { id: string; alias: string | null; first_name: string | null;
 type RencontrePersonneItem = { person_id: string; person: PersonItem }
 type SuiviPersonneItem = { person_id: string; person: PersonItem }
 
+type ZoneItem = { id: string; label: string }
+
 type RencontreItem = {
   id: string
-  location_specific: string | null
+  zone: ZoneItem | null
   services_provided: string[]
   needs_identified: string[]
   observations: string | null
@@ -38,7 +41,7 @@ type MaraudeDetail = {
   date: string
   start_time: string | null
   end_time: string | null
-  zone: string | null
+  zone: ZoneItem | null
   team_members: string[]
   rencontres: RencontreItem[]
   suivis: SuiviItem[]
@@ -74,7 +77,7 @@ function durationLabel(start: string | null, end: string | null): string | null 
 
 // ── EditForm ─────────────────────────────────────────────────────────────────
 
-type EditState = { services_provided: string[]; observations: string; location_specific: string }
+type EditState = { services_provided: string[]; observations: string; zone_id: string }
 type PrestationOption = { id: string; label: string }
 
 function EditForm({
@@ -88,7 +91,7 @@ function EditForm({
 }) {
   const [services, setServices] = useState<string[]>(rencontre.services_provided)
   const [observations, setObservations] = useState(rencontre.observations ?? '')
-  const [location, setLocation] = useState(rencontre.location_specific ?? '')
+  const [zone, setZone] = useState<ZoneItem | null>(rencontre.zone)
   const [saving, setSaving] = useState(false)
   const [prestations, setPrestations] = useState<PrestationOption[]>([])
 
@@ -107,7 +110,7 @@ function EditForm({
     await onSave({
       services_provided: services,
       observations: observations || undefined,
-      location_specific: location || undefined,
+      zone_id: zone?.id || undefined,
     })
     setSaving(false)
   }
@@ -138,12 +141,7 @@ function EditForm({
       </div>
       <div>
         <p className="text-[12px] text-(--color-text-muted) font-semibold mb-1.5">Zone</p>
-        <input
-          value={location}
-          onChange={e => setLocation(e.target.value)}
-          placeholder="Zone ou adresse précise"
-          className="w-full h-10 px-3 rounded-xl border border-(--color-border) bg-(--color-surface-alt) text-(--color-text) text-[14px] outline-none focus:border-(--color-primary) transition-colors"
-        />
+        <ZoneCombobox value={zone} onChange={setZone} placeholder="Zone ou adresse précise" />
       </div>
       <div>
         <p className="text-[12px] text-(--color-text-muted) font-semibold mb-1.5">Observations</p>
@@ -255,9 +253,9 @@ function RencontreCard({
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold text-(--color-text) truncate">{names.join(', ')}</p>
-            {rencontre.location_specific && (
+            {rencontre.zone && (
               <p className="text-[12px] text-(--color-text-muted) flex items-center gap-1 mt-0.5">
-                <MapPin size={11} />{rencontre.location_specific}
+                <MapPin size={11} />{rencontre.zone.label}
               </p>
             )}
           </div>
@@ -378,7 +376,7 @@ export default function MaraudeDetailPage({ params }: { params: Promise<{ id: st
           </span>
           {maraude.zone && (
             <span className="flex items-center gap-1.5">
-              <MapPin size={13} />{maraude.zone}
+              <MapPin size={13} />{maraude.zone.label}
             </span>
           )}
           {maraude.team_members.length > 0 && (

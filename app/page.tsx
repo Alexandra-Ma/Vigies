@@ -38,7 +38,7 @@ export default async function HomePage() {
       where: { visit_date: { gte: weekStart } },
     }),
     prisma.maraude.findMany({
-      include: { _count: { select: { rencontres: true, suivis: true } } },
+      include: { zone: true, _count: { select: { rencontres: true, suivis: true } } },
       orderBy: { date: 'desc' },
       take: 20,
     }),
@@ -202,7 +202,7 @@ export default async function HomePage() {
             <div className="flex justify-between items-baseline gap-3">
               <p className="text-[15px] font-semibold text-(--color-text)">
                 {new Date(lastMaraude.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-                {lastMaraude.zone ? ` · ${lastMaraude.zone}` : ''}
+                {lastMaraude.zone ? ` · ${lastMaraude.zone.label}` : ''}
               </p>
               {lastMaraude.start_time && lastMaraude.end_time && (
                 <p className="text-xs text-(--color-text-muted) shrink-0 flex items-center gap-1">

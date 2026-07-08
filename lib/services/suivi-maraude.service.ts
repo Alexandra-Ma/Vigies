@@ -16,7 +16,7 @@ const suiviInclude = {
       person: true,
       tranche_age: true,
       ressources: { include: { ressource: true } },
-      situation_initiale: { include: { logements: true, situation_familiale: true } },
+      situation_initiale: { include: { logements: true, situation_familiale: true, zones_stationnement: true } },
       situation_finale: { include: { ressources: true, situation_finale_logement: true } },
     },
   },
@@ -123,6 +123,7 @@ export async function upsertPersonneSituationInitiale(
   await assertPersonneExists(suiviId, personId)
 
   const logementConnect = (data.logement_ids ?? []).map((id) => ({ id }))
+  const zoneConnect = (data.zones_stationnement ?? []).map((id) => ({ id }))
 
   return prisma.suiviPersonneSituationInitiale.upsert({
     where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
@@ -130,23 +131,23 @@ export async function upsertPersonneSituationInitiale(
       suivi_id: suiviId,
       person_id: personId,
       situation_familiale_id: data.situation_familiale_id ?? null,
-      zones_stationnement: data.zones_stationnement ?? [],
       notes: data.notes ?? null,
       logements: { connect: logementConnect },
+      zones_stationnement: { connect: zoneConnect },
     },
     update: {
       ...(data.situation_familiale_id !== undefined && {
         situation_familiale_id: data.situation_familiale_id,
       }),
-      ...(data.zones_stationnement !== undefined && {
-        zones_stationnement: data.zones_stationnement,
-      }),
       ...(data.notes !== undefined && { notes: data.notes }),
       ...(data.logement_ids !== undefined && {
         logements: { set: logementConnect },
       }),
+      ...(data.zones_stationnement !== undefined && {
+        zones_stationnement: { set: zoneConnect },
+      }),
     },
-    include: { logements: true, situation_familiale: true },
+    include: { logements: true, situation_familiale: true, zones_stationnement: true },
   })
 }
 

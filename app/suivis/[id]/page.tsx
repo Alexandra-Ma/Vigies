@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useReferentiel } from '@/lib/hooks/useReferentiel'
+import { ZoneMultiCombobox } from '@/components/ui/ZoneCombobox'
 import type {
   AccompagnementStatut,
   JournalKind,
@@ -19,14 +20,6 @@ import type {
 
 // ── Libellés FR ──────────────────────────────────────────────
 
-const ZONE_LABELS: Record<string, string> = {
-  PERPIGNAN: 'Perpignan', PIA: 'Pia', RIVESALTES: 'Rivesaltes',
-  BOMPAS: 'Bompas', CABESTANY: 'Cabestany', ARGELES_SUR_MER: 'Argelès-sur-Mer',
-  CANET: 'Canet', SAINTE_MARIE: 'Sainte-Marie', CORNEILLA_DEL_VERCOL: 'Corneilla-del-Vercol',
-  ELNE: 'Elne', ILLE_SUR_TET: 'Ille-sur-Têt', LE_SOLER: 'Le Soler',
-  SALSES_LE_CHATEAU: 'Salses-le-Château', SAINT_LAURENT_SALANQUE: 'Saint-Laurent-de-la-Salanque',
-  HORS_DEPARTEMENT: 'Hors département',
-}
 const ORIGINE_LABELS: Record<string, string> = {
   NATIONALITE_FRANCAISE: 'Française', UE: 'UE', HORS_UE: 'Hors UE',
   ORIGINE_DEPARTEMENT: 'Dept. 66', AUTRE_DEPARTEMENT: 'Autre département',
@@ -35,7 +28,6 @@ const ORIGINE_LABELS: Record<string, string> = {
 const toOptions = (labels: Record<string, string>): { id: string; label: string }[] =>
   Object.entries(labels).map(([id, label]) => ({ id, label }))
 const SEXE_OPTIONS = toOptions({ H: 'Homme', F: 'Femme' })
-const ZONE_OPTIONS = toOptions(ZONE_LABELS)
 const ORIGINE_OPTIONS = toOptions(ORIGINE_LABELS)
 
 // ── Référentiel mesures d'accompagnement ─────────────────────
@@ -84,7 +76,7 @@ type SuiviPersonne = {
   situation_initiale: {
     logements: ReferentielItem[]
     situation_familiale_id: string | null
-    zones_stationnement: string[]
+    zones_stationnement: ReferentielItem[]
     notes: string | null
   } | null
   situation_finale: {
@@ -696,7 +688,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
   const [initSituFam, setInitSituFam] = useState<string | null>(
     p.situation_initiale?.situation_familiale_id ?? null
   )
-  const [initZones, setInitZones] = useState<string[]>(
+  const [initZones, setInitZones] = useState<ReferentielItem[]>(
     p.situation_initiale?.zones_stationnement ?? []
   )
   const [initNotes, setInitNotes] = useState(p.situation_initiale?.notes ?? '')
@@ -730,7 +722,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
   const initSummary = [
     initSituFam ? situationsFamiliales.find(s => s.id === initSituFam)?.label : null,
     initLogementIds.length > 0 ? `${initLogementIds.length} logement(s)` : null,
-    initZones.length > 0 ? initZones.map(z => ZONE_LABELS[z]).filter(Boolean).join(', ') : null,
+    initZones.length > 0 ? initZones.map(z => z.label).join(', ') : null,
   ].filter(Boolean).join(' · ') || 'Non renseignée'
 
   const finSummary = [
@@ -772,7 +764,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
         body: JSON.stringify({
           logement_ids: initLogementIds,
           situation_familiale_id: initSituFam,
-          zones_stationnement: initZones,
+          zones_stationnement: initZones.map(z => z.id),
           notes: initNotes || null,
         }),
       })
@@ -949,7 +941,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
           </div>
           <div>
             <Label className="mb-1.5 block">Zones de stationnement</Label>
-            <MultiGrid options={ZONE_OPTIONS} value={initZones} onChange={setInitZones} cols={2} />
+            <ZoneMultiCombobox value={initZones} onChange={setInitZones} placeholder="Rechercher ou créer une zone…" />
           </div>
           <div>
             <Label className="mb-1.5 block">Note libre</Label>
@@ -1257,7 +1249,7 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
       person_id: 'p1', sexe: 'H', tranche_age_id: 'AGE_25_36', origine: 'HORS_UE',
       ressources: [{ ressource: { id: 'RSA_SOCLE', label: 'RSA socle' } }], notes_accompagnement: null,
       person: { id: 'p1', alias: 'Marco', first_name: null, last_name: null },
-      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
+      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: [{ id: 'PERPIGNAN', label: 'Perpignan' }], notes: null },
       situation_finale: null,
     }],
   },
@@ -1270,14 +1262,14 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
         person_id: 'p2', sexe: 'F', tranche_age_id: 'AGE_37_45', origine: 'HORS_UE',
         ressources: [{ ressource: { id: 'RSA_SOCLE', label: 'RSA socle' } }], notes_accompagnement: 'Très impliquée dans le suivi.',
         person: { id: 'p2', alias: null, first_name: 'Fatima', last_name: 'B.' },
-        situation_initiale: { logements: [], situation_familiale_id: 'COUPLE_AVEC_ENFANT', zones_stationnement: ['PIA'], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
+        situation_initiale: { logements: [], situation_familiale_id: 'COUPLE_AVEC_ENFANT', zones_stationnement: [{ id: 'PIA', label: 'Pia' }], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
         situation_finale: null,
       },
       {
         person_id: 'p3', sexe: 'H', tranche_age_id: 'AGE_37_45', origine: 'HORS_UE',
         ressources: [], notes_accompagnement: 'En recherche active d\'emploi.',
         person: { id: 'p3', alias: null, first_name: 'Karim', last_name: 'B.' },
-        situation_initiale: { logements: [], situation_familiale_id: null, zones_stationnement: ['PIA'], notes: null },
+        situation_initiale: { logements: [], situation_familiale_id: null, zones_stationnement: [{ id: 'PIA', label: 'Pia' }], notes: null },
         situation_finale: null,
       },
     ],
@@ -1289,7 +1281,7 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
       person_id: 'p4', sexe: 'H', tranche_age_id: 'AGE_46_59', origine: 'NATIONALITE_FRANCAISE',
       ressources: [{ ressource: { id: 'POLE_EMPLOI', label: 'Pôle Emploi' } }], notes_accompagnement: null,
       person: { id: 'p4', alias: 'Luc', first_name: null, last_name: null },
-      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: ['PERPIGNAN'], notes: null },
+      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: [{ id: 'PERPIGNAN', label: 'Perpignan' }], notes: null },
       situation_finale: { ressources: [], situation_finale_logement_id: 'LOGEMENT_PRIVE', notes: null },
     }],
   },

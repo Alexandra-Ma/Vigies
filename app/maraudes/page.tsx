@@ -11,7 +11,7 @@ type MaraudeItem = {
   date: string
   start_time: string | null
   end_time: string | null
-  zone: string | null
+  zone: { id: string; label: string } | null
   team_members: string[]
   general_notes: string | null
   _count: { rencontres: number; suivis: number }
@@ -84,7 +84,7 @@ export default function MaraudesPage() {
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-[15px] font-semibold text-(--color-text)">
-                          {formatDate(m.date)}{m.zone ? ` · ${m.zone}` : ''}
+                          {formatDate(m.date)}{m.zone ? ` · ${m.zone.label}` : ''}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[13px] text-(--color-text-muted)">
@@ -115,7 +115,7 @@ export default function MaraudesPage() {
                     </div>
                   </div>
                   <div className="flex gap-2 mt-3 flex-wrap">
-                    {m.zone && <Badge><MapPin size={10} className="inline" /> {m.zone}</Badge>}
+                    {m.zone && <Badge><MapPin size={10} className="inline" /> {m.zone.label}</Badge>}
                     {m.general_notes && <Badge>{m.general_notes}</Badge>}
                   </div>
                 </Card>

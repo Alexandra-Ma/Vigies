@@ -4,7 +4,8 @@ import type { CreateRencontreInput, UpdateRencontreInput } from '@/lib/schemas/r
 
 const rencontreInclude = {
   personnes: { include: { person: true } },
-  maraude: true,
+  maraude: { include: { zone: true } },
+  zone: true,
 } as const
 
 export async function createRencontre(data: CreateRencontreInput) {
@@ -20,7 +21,7 @@ export async function createRencontre(data: CreateRencontreInput) {
     return tx.rencontre.create({
       data: {
         maraude_id: data.maraude_id,
-        location_specific: data.location_specific,
+        zone_id: data.zone_id,
         needs_identified: data.needs_identified ?? [],
         services_provided: data.services_provided ?? [],
         referrals: data.referrals,
