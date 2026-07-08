@@ -1,31 +1,49 @@
 'use client'
-import { useState, useMemo } from 'react'
-import { Search, UserPlus, X, Check, Mail, RefreshCw, MoreVertical } from 'lucide-react'
-import { ADMIN_ROLES, ADMIN_USERS } from '@/lib/admin-data'
+import { useState, useMemo, useEffect, useCallback } from 'react'
+import { Search, UserPlus, X, Check, Mail, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-type User = typeof ADMIN_USERS[number] & Record<string, unknown>
-type RoleColor = 'danger' | 'primary' | 'success' | 'warning' | 'muted'
-
-const ROLE_COLORS: Record<RoleColor, string> = {
-  danger:  'bg-(--color-danger-soft) text-(--color-danger)',
-  primary: 'bg-(--color-primary-soft) text-(--color-primary)',
-  success: 'bg-(--color-success-soft) text-(--color-success)',
-  warning: 'bg-(--color-warning-soft) text-(--color-warning)',
-  muted:   'bg-(--color-surface-alt) text-(--color-text-muted)',
+type RoleDTO = { id: string; key: string; label: string; description: string | null }
+type UtilisateurStatut = 'PENDING' | 'ACTIVE' | 'DISABLED'
+type UserDTO = {
+  id: string
+  nom: string
+  prenom: string
+  email: string
+  statut: UtilisateurStatut
+  last_login_at: string | null
+  role: RoleDTO
 }
 
-function RolePill({ roleId, small = false }: { roleId: string; small?: boolean }) {
-  const role = ADMIN_ROLES.find(r => r.id === roleId) ?? ADMIN_ROLES[2]
+function initialsOf(u: Pick<UserDTO, 'nom' | 'prenom'>) {
+  return `${u.prenom[0] ?? ''}${u.nom[0] ?? ''}`.toUpperCase()
+}
+
+function RolePill({ role, small = false }: { role: RoleDTO; small?: boolean }) {
+  const isAdmin = role.key === 'ADMINISTRATEUR'
   return (
     <span className={cn(
       'inline-flex items-center gap-1.5 rounded-full font-bold whitespace-nowrap',
       small ? 'px-1.5 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]',
-      ROLE_COLORS[role.color],
+      isAdmin ? 'bg-(--color-danger-soft) text-(--color-danger)' : 'bg-(--color-primary-soft) text-(--color-primary)',
     )}>
       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70 shrink-0" />
       {role.label}
     </span>
+  )
+}
+
+function StatutBadge({ statut }: { statut: UtilisateurStatut }) {
+  const config = {
+    ACTIVE: { label: 'ACTIF', color: 'bg-(--color-success)', text: 'text-(--color-success)' },
+    PENDING: { label: 'EN ATTENTE', color: 'bg-(--color-warning)', text: 'text-(--color-warning)' },
+    DISABLED: { label: 'INACTIF', color: 'bg-(--color-text-faint)', text: 'text-(--color-text-faint)' },
+  }[statut]
+  return (
+    <div className="flex items-center gap-1 text-[11px] font-bold tracking-wide whitespace-nowrap">
+      <span className={cn('w-1.5 h-1.5 rounded-full', config.color)} />
+      <span className={config.text}>{config.label}</span>
+    </div>
   )
 }
 
@@ -47,18 +65,53 @@ function Switch({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   )
 }
 
-function UserDrawer({ user, onClose, onSave }: {
-  user: User | null
+type DrawerForm = { nom: string; prenom: string; email: string; role_id: string }
+
+function UserDrawer({ user, roles, onClose, onCreate, onUpdate }: {
+  user: UserDTO | null
+  roles: RoleDTO[]
   onClose: () => void
-  onSave: (u: User) => void
+  onCreate: (data: DrawerForm) => Promise<string | null>
+  onUpdate: (id: string, data: { nom: string; prenom: string; role_id: string; statut: 'ACTIVE' | 'DISABLED' }) => Promise<string | null>
 }) {
   const isNew = !user
-  const [form, setForm] = useState<User>(
-    user ?? { id: '', initials: '', nom: '', email: '', role: 'maraudeur', active: true, last: 'Jamais', maraudes: 0 }
+  const [form, setForm] = useState<DrawerForm>(
+    user
+      ? { nom: user.nom, prenom: user.prenom, email: user.email, role_id: user.role.id }
+      : { nom: '', prenom: '', email: '', role_id: roles[0]?.id ?? '' }
   )
+  const [active, setActive] = useState(user ? user.statut !== 'DISABLED' : true)
   const [resetSent, setResetSent] = useState(false)
-  const update = (k: string, v: unknown) => setForm(f => ({ ...f, [k]: v }))
-  const canSave = form.nom.trim() && form.email.trim()
+  const [disconnected, setDisconnected] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const update = (k: keyof DrawerForm, v: string) => setForm(f => ({ ...f, [k]: v }))
+  const canSave = form.nom.trim() && form.prenom.trim() && form.email.trim() && form.role_id
+
+  async function handleSave() {
+    if (!canSave) return
+    setSaving(true)
+    setError(null)
+    const err = isNew
+      ? await onCreate(form)
+      : await onUpdate(user.id, { nom: form.nom, prenom: form.prenom, role_id: form.role_id, statut: active ? 'ACTIVE' : 'DISABLED' })
+    setSaving(false)
+    if (err) setError(err)
+    else onClose()
+  }
+
+  async function handleResetPassword() {
+    if (!user) return
+    const res = await fetch(`/api/users/${user.id}/reset-password`, { method: 'POST' })
+    if (res.ok) setResetSent(true)
+  }
+
+  async function handleForceLogout() {
+    if (!user) return
+    const res = await fetch(`/api/users/${user.id}/sessions`, { method: 'DELETE' })
+    if (res.ok) setDisconnected(true)
+  }
 
   return (
     <>
@@ -68,10 +121,10 @@ function UserDrawer({ user, onClose, onSave }: {
         <div className="px-6 pt-5 pb-4 border-b border-(--color-border) bg-(--color-surface) flex items-center gap-3">
           <div className="flex-1">
             <div className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide">
-              {isNew ? 'Nouvel utilisateur' : 'Modifier l\'utilisateur'}
+              {isNew ? 'Nouvel utilisateur' : "Modifier l'utilisateur"}
             </div>
             <div className="text-[18px] font-bold text-(--color-text) mt-0.5">
-              {isNew ? 'Inviter un membre' : form.nom}
+              {isNew ? 'Inviter un membre' : `${form.prenom} ${form.nom}`}
             </div>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-(--color-text-muted) hover:bg-(--color-surface-alt) cursor-pointer border-none bg-transparent">
@@ -81,14 +134,25 @@ function UserDrawer({ user, onClose, onSave }: {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-semibold text-(--color-text)">Nom complet</label>
-            <input
-              value={form.nom}
-              onChange={e => update('nom', e.target.value)}
-              placeholder="Prénom Nom"
-              className="h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm outline-none focus:border-(--color-primary) transition-colors"
-            />
+          <div className="flex gap-3">
+            <div className="flex-1 flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-(--color-text)">Prénom</label>
+              <input
+                value={form.prenom}
+                onChange={e => update('prenom', e.target.value)}
+                placeholder="Prénom"
+                className="h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm outline-none focus:border-(--color-primary) transition-colors"
+              />
+            </div>
+            <div className="flex-1 flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-(--color-text)">Nom</label>
+              <input
+                value={form.nom}
+                onChange={e => update('nom', e.target.value)}
+                placeholder="Nom"
+                className="h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm outline-none focus:border-(--color-primary) transition-colors"
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -99,7 +163,8 @@ function UserDrawer({ user, onClose, onSave }: {
               onChange={e => update('email', e.target.value)}
               placeholder="prenom.nom@asso.fr"
               type="email"
-              className="h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm outline-none focus:border-(--color-primary) transition-colors"
+              disabled={!isNew}
+              className="h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface) text-(--color-text) text-sm outline-none focus:border-(--color-primary) transition-colors disabled:opacity-50"
             />
           </div>
 
@@ -107,12 +172,12 @@ function UserDrawer({ user, onClose, onSave }: {
             <label className="text-[12px] font-semibold text-(--color-text)">Rôle</label>
             <div className="text-[11px] text-(--color-text-muted) -mt-1">Définit les permissions de l'utilisateur</div>
             <div className="flex flex-col gap-1.5">
-              {ADMIN_ROLES.map(r => (
+              {roles.map(r => (
                 <label
                   key={r.id}
                   className={cn(
                     'flex items-start gap-3 p-2.5 rounded-xl cursor-pointer border transition-colors',
-                    form.role === r.id
+                    form.role_id === r.id
                       ? 'border-(--color-primary) bg-(--color-primary-soft)'
                       : 'border-(--color-border) bg-(--color-surface)',
                   )}
@@ -120,13 +185,15 @@ function UserDrawer({ user, onClose, onSave }: {
                   <input
                     type="radio"
                     name="role"
-                    checked={form.role === r.id}
-                    onChange={() => update('role', r.id)}
+                    checked={form.role_id === r.id}
+                    onChange={() => update('role_id', r.id)}
                     className="mt-0.5 accent-(--color-primary)"
                   />
                   <div className="flex-1">
                     <div className="text-[14px] font-semibold text-(--color-text)">{r.label}</div>
-                    <div className="text-[12px] text-(--color-text-muted) mt-0.5 leading-snug">{r.desc}</div>
+                    {r.description && (
+                      <div className="text-[12px] text-(--color-text-muted) mt-0.5 leading-snug">{r.description}</div>
+                    )}
                   </div>
                 </label>
               ))}
@@ -141,14 +208,12 @@ function UserDrawer({ user, onClose, onSave }: {
               </div>
               <div className="bg-(--color-surface) rounded-xl border border-(--color-border) overflow-hidden">
                 <button
-                  onClick={() => setResetSent(true)}
+                  onClick={handleResetPassword}
                   disabled={resetSent}
                   className={cn(
-                    'w-full px-4 py-3 flex items-center gap-3 border-b border-(--color-border) text-left transition-colors',
+                    'w-full px-4 py-3 flex items-center gap-3 border-0 border-b border-solid border-(--color-border) text-left transition-colors bg-transparent',
                     resetSent ? 'cursor-default' : 'hover:bg-(--color-surface-alt) cursor-pointer',
-                    'bg-transparent border-0 border-b border-solid border-(--color-border)',
                   )}
-                  style={{ borderBottom: `1px solid var(--color-border)` }}
                 >
                   <Mail size={16} className={resetSent ? 'text-(--color-success)' : 'text-(--color-primary)'} />
                   <div className="flex-1">
@@ -165,32 +230,38 @@ function UserDrawer({ user, onClose, onSave }: {
                   <RefreshCw size={16} className="text-(--color-text-muted) shrink-0" />
                   <div className="flex-1">
                     <div className="text-[13px] font-semibold text-(--color-text)">Forcer la déconnexion</div>
-                    <div className="text-[11px] text-(--color-text-muted) mt-0.5">Invalide toutes les sessions actives</div>
+                    <div className="text-[11px] text-(--color-text-muted) mt-0.5">
+                      {disconnected ? 'Sessions invalidées' : 'Invalide toutes les sessions actives'}
+                    </div>
                   </div>
-                  <button className="px-3 h-8 rounded-lg text-[12px] font-semibold text-(--color-text) bg-(--color-surface-alt) border-none cursor-pointer hover:bg-(--color-border) transition-colors">
-                    Déconnecter
+                  <button
+                    onClick={handleForceLogout}
+                    disabled={disconnected}
+                    className="px-3 h-8 rounded-lg text-[12px] font-semibold text-(--color-text) bg-(--color-surface-alt) border-none cursor-pointer hover:bg-(--color-border) transition-colors disabled:opacity-50 disabled:cursor-default"
+                  >
+                    {disconnected ? 'Déconnecté' : 'Déconnecter'}
                   </button>
                 </div>
               </div>
 
               <div className={cn(
                 'p-3 rounded-xl border flex items-center gap-3',
-                form.active
-                  ? 'bg-(--color-bg) border-(--color-border)'
-                  : 'bg-(--color-danger-soft) border-(--color-danger)',
+                active ? 'bg-(--color-bg) border-(--color-border)' : 'bg-(--color-danger-soft) border-(--color-danger)',
               )}>
                 <div className="flex-1">
-                  <div className={cn('text-[13px] font-semibold', form.active ? 'text-(--color-text)' : 'text-(--color-danger)')}>
-                    {form.active ? 'Compte actif' : 'Compte désactivé'}
+                  <div className={cn('text-[13px] font-semibold', active ? 'text-(--color-text)' : 'text-(--color-danger)')}>
+                    {active ? 'Compte actif' : 'Compte désactivé'}
                   </div>
                   <div className="text-[12px] text-(--color-text-muted) mt-0.5">
-                    {form.active ? "L'utilisateur peut se connecter" : 'Connexion bloquée — historique conservé'}
+                    {active ? "L'utilisateur peut se connecter" : 'Connexion bloquée — historique conservé'}
                   </div>
                 </div>
-                <Switch value={form.active} onChange={v => update('active', v)} />
+                <Switch value={active} onChange={setActive} />
               </div>
             </>
           )}
+
+          {error && <p className="text-[13px] text-(--color-danger)">{error}</p>}
         </div>
 
         {/* Footer */}
@@ -199,11 +270,11 @@ function UserDrawer({ user, onClose, onSave }: {
             Annuler
           </button>
           <button
-            onClick={() => canSave && onSave(form)}
-            disabled={!canSave}
+            onClick={handleSave}
+            disabled={!canSave || saving}
             className={cn(
               'flex-[2] h-10 rounded-xl border-none text-sm font-bold transition-colors inline-flex items-center justify-center gap-1.5',
-              canSave
+              canSave && !saving
                 ? 'bg-(--color-primary) text-(--color-on-primary) cursor-pointer hover:bg-(--color-primary-hover)'
                 : 'bg-(--color-surface-alt) text-(--color-text-faint) cursor-not-allowed',
             )}
@@ -220,28 +291,69 @@ export default function UtilisateursPage() {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
   const [showInactive, setShowInactive] = useState(false)
-  const [editing, setEditing] = useState<User | 'new' | null>(null)
-  const [users, setUsers] = useState<User[]>(ADMIN_USERS as unknown as User[])
+  const [editing, setEditing] = useState<UserDTO | 'new' | null>(null)
+  const [users, setUsers] = useState<UserDTO[]>([])
+  const [roles, setRoles] = useState<RoleDTO[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const loadUsers = useCallback(() => {
+    fetch('/api/users').then(r => r.json()).then(setUsers).catch(() => setUsers([]))
+  }, [])
+
+  useEffect(() => {
+    Promise.all([
+      fetch('/api/users').then(r => r.json()),
+      fetch('/api/roles').then(r => r.json()),
+    ])
+      .then(([u, r]) => { setUsers(u); setRoles(r) })
+      .finally(() => setLoading(false))
+  }, [])
 
   const filtered = useMemo(() => users.filter(u => {
-    if (!showInactive && !u.active) return false
-    if (roleFilter !== 'all' && u.role !== roleFilter) return false
+    if (!showInactive && u.statut === 'DISABLED') return false
+    if (roleFilter !== 'all' && u.role.id !== roleFilter) return false
     if (!query.trim()) return true
     const q = query.toLowerCase()
-    return u.nom.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    return `${u.prenom} ${u.nom}`.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
   }), [users, query, roleFilter, showInactive])
 
-  const saveUser = (u: User) => {
-    if (u.id) {
-      setUsers(prev => prev.map(x => x.id === u.id ? u : x))
-    } else {
-      const initials = u.nom.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()
-      setUsers(prev => [{ ...u, id: 'u' + Date.now(), initials, last: 'Jamais', maraudes: 0 }, ...prev])
+  async function createUser(data: DrawerForm): Promise<string | null> {
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      return body?.error ?? 'Une erreur est survenue'
     }
-    setEditing(null)
+    loadUsers()
+    return null
   }
 
-  const toggleActive = (u: User) => setUsers(prev => prev.map(x => x.id === u.id ? { ...x, active: !x.active } : x))
+  async function updateUser(id: string, data: { nom: string; prenom: string; role_id: string; statut: 'ACTIVE' | 'DISABLED' }): Promise<string | null> {
+    const res = await fetch(`/api/users/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      return body?.error ?? 'Une erreur est survenue'
+    }
+    loadUsers()
+    return null
+  }
+
+  async function toggleActive(u: UserDTO) {
+    const nextStatut = u.statut === 'DISABLED' ? 'ACTIVE' : 'DISABLED'
+    await fetch(`/api/users/${u.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statut: nextStatut }),
+    })
+    loadUsers()
+  }
 
   const editingUser = editing === 'new' ? null : editing
 
@@ -252,12 +364,13 @@ export default function UtilisateursPage() {
         <div className="flex items-baseline gap-3.5">
           <h1 className="text-[22px] font-bold text-(--color-text) tracking-tight m-0">Utilisateurs</h1>
           <span className="text-[13px] text-(--color-text-muted)">
-            {users.filter(u => u.active).length} actifs · {users.length} total
+            {users.filter(u => u.statut !== 'DISABLED').length} actifs · {users.length} total
           </span>
           <div className="flex-1" />
           <button
             onClick={() => setEditing('new')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-(--color-primary) text-(--color-on-primary) text-[13px] font-bold border-none cursor-pointer hover:bg-(--color-primary-hover) transition-colors"
+            disabled={roles.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-(--color-primary) text-(--color-on-primary) text-[13px] font-bold border-none cursor-pointer hover:bg-(--color-primary-hover) transition-colors disabled:opacity-50"
           >
             <UserPlus size={15} />Inviter un utilisateur
           </button>
@@ -275,7 +388,7 @@ export default function UtilisateursPage() {
             />
           </div>
           <div className="flex bg-(--color-surface-alt) rounded-lg p-0.5 gap-0.5 flex-wrap">
-            {[{ id: 'all', label: 'Tous' }, ...ADMIN_ROLES.map(r => ({ id: r.id, label: r.label }))].map(({ id, label }) => (
+            {[{ id: 'all', label: 'Tous' }, ...roles.map(r => ({ id: r.id, label: r.label }))].map(({ id, label }) => (
               <button
                 key={id}
                 onClick={() => setRoleFilter(id)}
@@ -307,70 +420,57 @@ export default function UtilisateursPage() {
         {/* Table header */}
         <div
           className="grid gap-3.5 px-7 py-2.5 text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide border-b border-(--color-border) bg-(--color-bg) sticky top-0 z-[1]"
-          style={{ gridTemplateColumns: '46px 1.8fr 1.6fr 1.2fr 0.7fr 70px 80px' }}
+          style={{ gridTemplateColumns: '46px 1.8fr 1.6fr 1.2fr 90px' }}
         >
           <div />
           <div>Utilisateur</div>
           <div>Email</div>
           <div>Rôle</div>
-          <div className="text-right">Maraudes</div>
           <div>Statut</div>
-          <div />
         </div>
 
-        {filtered.map(u => (
+        {loading ? (
+          <div className="py-16 text-center text-(--color-text-muted) text-[13px]">Chargement…</div>
+        ) : filtered.map(u => (
           <div
             key={u.id}
             className="grid gap-3.5 px-7 py-3.5 items-center border-b border-(--color-border) cursor-pointer hover:bg-(--color-surface-alt) transition-colors"
             style={{
-              gridTemplateColumns: '46px 1.8fr 1.6fr 1.2fr 0.7fr 70px 80px',
-              opacity: u.active ? 1 : 0.55,
+              gridTemplateColumns: '46px 1.8fr 1.6fr 1.2fr 90px',
+              opacity: u.statut === 'DISABLED' ? 0.55 : 1,
             }}
             onClick={() => setEditing(u)}
           >
             {/* Avatar */}
             <div className="w-[34px] h-[34px] rounded-[10px] bg-(--color-primary-soft) text-(--color-primary) flex items-center justify-center font-bold text-[12px]">
-              {u.initials}
+              {initialsOf(u)}
             </div>
             {/* Name */}
             <div>
-              <div className="text-[14px] font-semibold text-(--color-text)">{u.nom}</div>
-              <div className="text-[11px] text-(--color-text-muted) mt-0.5">Dernière connexion : {u.last}</div>
+              <div className="text-[14px] font-semibold text-(--color-text)">{u.prenom} {u.nom}</div>
+              <div className="text-[11px] text-(--color-text-muted) mt-0.5">
+                Dernière connexion : {u.last_login_at ? new Date(u.last_login_at).toLocaleString('fr-FR') : 'Jamais'}
+              </div>
             </div>
             {/* Email */}
             <div className="text-[13px] text-(--color-text-muted) font-mono truncate">{u.email}</div>
             {/* Role */}
-            <div><RolePill roleId={u.role} small /></div>
-            {/* Maraudes */}
-            <div className="text-right text-[14px] font-bold text-(--color-text) tabular-nums">{u.maraudes || '—'}</div>
-            {/* Status */}
-            <div className="flex items-center gap-1 text-[11px] font-bold tracking-wide whitespace-nowrap">
-              <span className={cn('w-1.5 h-1.5 rounded-full', u.active ? 'bg-(--color-success)' : 'bg-(--color-text-faint)')} />
-              <span className={u.active ? 'text-(--color-success)' : 'text-(--color-text-faint)'}>
-                {u.active ? 'ACTIF' : 'INACTIF'}
-              </span>
-            </div>
-            {/* Actions */}
-            <div className="flex gap-1 justify-end" onClick={e => e.stopPropagation()}>
+            <div><RolePill role={u.role} small /></div>
+            {/* Status + toggle */}
+            <div className="flex items-center gap-2 justify-end" onClick={e => e.stopPropagation()}>
+              <StatutBadge statut={u.statut} />
               <button
                 onClick={() => toggleActive(u)}
-                title={u.active ? 'Désactiver' : 'Réactiver'}
+                title={u.statut === 'DISABLED' ? 'Réactiver' : 'Désactiver'}
                 className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-surface-alt) transition-colors"
               >
-                {u.active ? <X size={14} /> : <Check size={14} />}
-              </button>
-              <button
-                onClick={() => setEditing(u)}
-                title="Éditer"
-                className="w-7 h-7 rounded-md flex items-center justify-center text-(--color-text-muted) border-none bg-transparent cursor-pointer hover:bg-(--color-surface-alt) transition-colors"
-              >
-                <MoreVertical size={14} />
+                {u.statut === 'DISABLED' ? <Check size={14} /> : <X size={14} />}
               </button>
             </div>
           </div>
         ))}
 
-        {filtered.length === 0 && (
+        {!loading && filtered.length === 0 && (
           <div className="py-16 text-center text-(--color-text-muted) text-[13px]">
             Aucun utilisateur ne correspond aux filtres.
           </div>
@@ -380,8 +480,10 @@ export default function UtilisateursPage() {
       {editing !== null && (
         <UserDrawer
           user={editingUser}
+          roles={roles}
           onClose={() => setEditing(null)}
-          onSave={saveUser}
+          onCreate={createUser}
+          onUpdate={updateUser}
         />
       )}
     </>

@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useMemo } from 'react'
 import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList, Map, Home, Users2, Wallet, MapPin } from 'lucide-react'
-import { ADMIN_USERS, ADMIN_ROLES } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
 import type { LucideIcon } from 'lucide-react'
 
@@ -11,6 +10,7 @@ type RailItem = { href: string; label: string; icon: LucideIcon; count: number |
 type RailGroup = { group: string; items: RailItem[] }
 
 function buildRail(
+  userCount: number | null,
   prestaCount: number | null,
   catCount: number | null,
   accompagnementCount: number | null,
@@ -26,8 +26,9 @@ function buildRail(
     {
       group: 'Comptes',
       items: [
-        { href: '/admin/utilisateurs', label: 'Utilisateurs',        icon: Users,    count: ADMIN_USERS.length },
-        { href: '/admin/roles',        label: 'Rôles & permissions', icon: Settings, count: ADMIN_ROLES.length },
+        { href: '/admin/utilisateurs', label: 'Utilisateurs',        icon: Users,    count: userCount },
+        // Rôles & permissions reste volontairement en mock (cf. app/admin/roles/page.tsx) : 2 rôles fixes.
+        { href: '/admin/roles',        label: 'Rôles & permissions', icon: Settings, count: 2 },
       ],
     },
     {
@@ -69,9 +70,10 @@ function buildRail(
   ]
 }
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [navOpen, setNavOpen] = useState(false)
+  const [userCount, setUserCount] = useState<number | null>(null)
   const [prestaCount, setPrestaCount] = useState<number | null>(null)
   const [catCount, setCatCount] = useState<number | null>(null)
   const [accompagnementCount, setAccompagnementCount] = useState<number | null>(null)
@@ -84,6 +86,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [zoneCount, setZoneCount] = useState<number | null>(null)
 
   useEffect(() => {
+    fetch('/api/users').then(r => r.json()).then(u => setUserCount(u.length)).catch(() => setUserCount(0))
     fetch('/api/prestations').then(r => r.json()).then(p => setPrestaCount(p.length)).catch(() => setPrestaCount(0))
     fetch('/api/prestation-categories').then(r => r.json()).then(c => setCatCount(c.length)).catch(() => setCatCount(0))
     fetch('/api/mesure-themes').then(r => r.json()).then(t => setAccompagnementCount(t.length)).catch(() => setAccompagnementCount(0))
@@ -98,10 +101,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const RAIL = useMemo(
     () => buildRail(
-      prestaCount, catCount, accompagnementCount, mesureCount,
+      userCount, prestaCount, catCount, accompagnementCount, mesureCount,
       typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount,
     ),
-    [prestaCount, catCount, accompagnementCount, mesureCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount],
+    [userCount, prestaCount, catCount, accompagnementCount, mesureCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount],
   )
   const currentItem = RAIL.flatMap(g => g.items).find(item => item.href === pathname)
 

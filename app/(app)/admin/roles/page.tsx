@@ -1,6 +1,6 @@
 'use client'
 import { useState, useMemo } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, AlertTriangle } from 'lucide-react'
 import { ADMIN_ROLES, ADMIN_USERS, PERMISSIONS, ROLE_PERMS } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
 
@@ -67,6 +67,13 @@ export default function RolesPage() {
   }
 
   return (
+    <div className="flex flex-col flex-1 min-h-0">
+      {/* Bandeau "en construction" */}
+      <div className="flex items-center gap-2.5 px-5 py-2.5 bg-(--color-warning-soft) text-(--color-warning) text-[12px] font-semibold border-b border-(--color-border) shrink-0">
+        <AlertTriangle size={14} className="shrink-0" />
+        Aperçu — ces données sont fictives (mock) et ne sont pas encore connectées à une gestion réelle des permissions.
+      </div>
+
     <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* Roles list */}
       <div className="w-72 border-r border-(--color-border) bg-(--color-bg) flex flex-col overflow-y-auto shrink-0">
@@ -142,6 +149,7 @@ export default function RolesPage() {
           ))}
         </div>
       </div>
+    </div>
     </div>
   )
 }

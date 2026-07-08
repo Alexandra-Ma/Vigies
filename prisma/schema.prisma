@@ -193,21 +193,99 @@ enum AuditAction {
 }
 
 // ──────────────────────────────────────────────────────────
-// Modèles – Référentiels utilisateurs
+// Modèles – Authentification, rôles & permissions
 // ──────────────────────────────────────────────────────────
 
+enum UtilisateurStatut {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum InvitationKind {
+  INVITE
+  PASSWORD_RESET
+}
+
 model Utilisateur {
-  id            String   @id @default(uuid())
+  id            String            @id @default(uuid())
   nom           String
   prenom        String
-  email         String   @unique
+  email         String            @unique
   password_hash String?
-  roles         String[]
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  role_id       String
+  statut        UtilisateurStatut @default(PENDING)
+  last_login_at DateTime?
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
 
+  role            Role                 @relation(fields: [role_id], references: [id])
   journal_entries SuiviJournalEntry[]
   audit_logs      AuditLog[]
+  sessions        Session[]
+  invitations     Invitation[]
+
+  @@index([role_id])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  label       String
+  description String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  utilisateurs Utilisateur[]
+  permissions  RolePermission[]
+}
+
+model Permission {
+  id       String @id @default(uuid())
+  key      String @unique
+  label    String
+  category String
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  role_id       String
+  permission_id String
+
+  role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+}
+
+model Session {
+  id             String   @id @default(uuid())
+  utilisateur_id String
+  token_hash     String   @unique
+  user_agent     String?
+  ip_address     String?
+  expires_at     DateTime
+  created_at     DateTime @default(now())
+
+  utilisateur Utilisateur @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+
+  @@index([utilisateur_id])
+  @@index([expires_at])
+}
+
+model Invitation {
+  id             String         @id @default(uuid())
+  utilisateur_id String
+  token_hash     String         @unique
+  kind           InvitationKind
+  expires_at     DateTime
+  used_at        DateTime?
+  created_at     DateTime       @default(now())
+
+  utilisateur Utilisateur @relation(fields: [utilisateur_id], references: [id], onDelete: Cascade)
+
+  @@index([utilisateur_id])
 }
 
 // ──────────────────────────────────────────────────────────

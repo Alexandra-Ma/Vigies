@@ -1,9 +1,13 @@
 import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
+import bcrypt from 'bcryptjs'
+import { PERMISSIONS } from '../lib/admin-data'
 
 const adapter = new PrismaPg(process.env.DATABASE_URL!)
 const prisma = new PrismaClient({ adapter })
+
+const BCRYPT_ROUNDS = 12
 
 // ──────────────────────────────────────────────────────────
 // Logements
@@ -405,6 +409,67 @@ async function main() {
     }
   }
   console.log(`  ✓ Prestation : ${prestationsCreated} créée(s), ${PRESTATIONS_SEED.length - prestationsCreated} déjà présente(s)`)
+
+  // ── Rôles & permissions ──
+  const roleAdmin = await prisma.role.upsert({
+    where: { key: 'ADMINISTRATEUR' },
+    update: {},
+    create: { key: 'ADMINISTRATEUR', label: 'Administrateur', description: 'Accès complet, gère utilisateurs et paramètres' },
+  })
+  const roleUser = await prisma.role.upsert({
+    where: { key: 'UTILISATEUR' },
+    update: {},
+    create: { key: 'UTILISATEUR', label: 'Utilisateur', description: 'Accès terrain, lecture/écriture' },
+  })
+  console.log('  ✓ Rôles : Administrateur, Utilisateur')
+
+  const permissionIdByKey = new Map<string, string>()
+  for (const p of PERMISSIONS) {
+    const rec = await prisma.permission.upsert({
+      where: { key: p.id },
+      update: { label: p.label, category: p.cat },
+      create: { key: p.id, label: p.label, category: p.cat },
+    })
+    permissionIdByKey.set(p.id, rec.id)
+  }
+  console.log(`  ✓ Permissions : ${PERMISSIONS.length} traitée(s)`)
+
+  const ADMIN_PERMS = PERMISSIONS.map(p => p.id)
+  const USER_PERMS = PERMISSIONS
+    .filter(p => !p.id.startsWith('admin.') && p.id !== 'people.delete' && p.id !== 'stats.export')
+    .map(p => p.id)
+
+  async function syncRolePermissions(roleId: string, permKeys: string[]) {
+    await prisma.rolePermission.deleteMany({ where: { role_id: roleId } })
+    await prisma.rolePermission.createMany({
+      data: permKeys.map(key => ({ role_id: roleId, permission_id: permissionIdByKey.get(key)! })),
+    })
+  }
+  await syncRolePermissions(roleAdmin.id, ADMIN_PERMS)
+  await syncRolePermissions(roleUser.id, USER_PERMS)
+  console.log('  ✓ RolePermission : Administrateur (toutes), Utilisateur (lecture/écriture terrain)')
+
+  // ── Compte Administrateur bootstrap ──
+  const adminEmail = process.env.ADMIN_EMAIL
+  const adminPassword = process.env.ADMIN_PASSWORD
+  if (!adminEmail || !adminPassword) {
+    console.warn('  ⚠️  ADMIN_EMAIL / ADMIN_PASSWORD non définis — bootstrap admin ignoré.')
+  } else {
+    const password_hash = await bcrypt.hash(adminPassword, BCRYPT_ROUNDS)
+    await prisma.utilisateur.upsert({
+      where: { email: adminEmail },
+      update: {},
+      create: {
+        nom: 'Masvidal',
+        prenom: 'Alexandra',
+        email: adminEmail,
+        password_hash,
+        role_id: roleAdmin.id,
+        statut: 'ACTIVE',
+      },
+    })
+    console.log(`  ✓ Compte Administrateur bootstrap : ${adminEmail}`)
+  }
 
   console.log('\n✅ Seed terminé.')
 }
