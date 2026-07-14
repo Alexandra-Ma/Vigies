@@ -3,7 +3,7 @@ import { AppError } from '@/lib/errors'
 import type { CreateLogementInput, UpdateLogementInput } from '@/lib/schemas/logement.schema'
 
 const withCount = {
-  _count: { select: { situations: true, situations_initiales: true, situations_finales: true } },
+  _count: { select: { situations: true } },
 }
 
 export async function listLogements() {
@@ -30,7 +30,7 @@ export async function updateLogement(id: string, data: UpdateLogementInput) {
 
 export async function deleteLogement(id: string) {
   const logement = await getLogementById(id)
-  const usages = logement._count.situations + logement._count.situations_initiales + logement._count.situations_finales
+  const usages = logement._count.situations
   if (usages > 0) {
     throw new AppError(409, `Impossible de supprimer : ${usages} situation(s) sont associées à ce logement`)
   }

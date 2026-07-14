@@ -47,7 +47,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       where: { id },
       include: {
         rencontres: {
-          include: { rencontre: { include: { maraude: { include: { zone: true } }, zone: true } } },
+          include: { rencontre: { include: { maraude: { include: { zone: true } }, zone: true, prestations: { select: { label: true } } } } },
           take: 50,
         },
         suivis_maraude: {
@@ -57,7 +57,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
     }),
     prisma.centerVisit.findMany({
       where: { persons: { some: { person_id: id } } },
-      include: { persons: { include: { person: true } } },
+      include: { persons: { include: { person: true } }, prestations: { select: { label: true } } },
       orderBy: { visit_date: 'desc' },
       take: 50,
     }),
@@ -97,7 +97,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
       date: rp.rencontre.maraude?.date ?? rp.rencontre.created_at,
       recordedAt: rp.rencontre.created_at,
       zone: rp.rencontre.zone?.label ?? rp.rencontre.maraude?.zone?.label ?? null,
-      presta: rp.rencontre.services_provided,
+      presta: rp.rencontre.prestations.map(p => p.label),
       notes: rp.rencontre.observations ?? null,
       suivi_id: rencontreToSuivi.get(rp.rencontre.id) ?? null,
       auditChanges: null,
@@ -114,7 +114,7 @@ export default async function PersonneDetailPage({ params }: { params: Promise<{
         date: v.visit_date,
         recordedAt: v.created_at,
         zone: coLabel,
-        presta: v.items_delivered,
+        presta: v.prestations.map(p => p.label),
         notes: v.notes ?? null,
         suivi_id: null,
         auditChanges: null,

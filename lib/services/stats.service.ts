@@ -1,21 +1,5 @@
 import { prisma } from '@/lib/prisma'
 
-const THEME_PATTERNS: Record<string, RegExp> = {
-  Santé: /santé|soin|médic|médecin|hôpital|infirmier|psycho|psychiatrie|dentiste/i,
-  Logement: /logement|hébergement|squat|domicile|nuit|dal|expulsion|relogement/i,
-  Administratif: /administrat|papier|dossier|caf|préfecture|titre|carte|document|état civil|identité/i,
-  'Hygiène & Vestiaire': /douche|hygiène|vestiaire|vêtement|linge|toilette|coiffure/i,
-  Alimentaire: /alimentaire|repas|nourriture|colis|alimentation|épicerie/i,
-  Social: /social|rsa|aah|aide|allocation|accompagnement|orientation|insertion/i,
-}
-
-function classifyTheme(term: string): string {
-  for (const [theme, regex] of Object.entries(THEME_PATTERNS)) {
-    if (regex.test(term)) return theme
-  }
-  return 'Autre'
-}
-
 function toMonthKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
@@ -29,16 +13,16 @@ export async function getConsolidatedStats(year?: number) {
     prisma.rencontre.findMany({
       where: yearFilter ? { maraude: { date: yearFilter } } : undefined,
       select: {
-        needs_identified: true,
         maraude: { select: { date: true } },
         personnes: { select: { person_id: true } },
+        prestations: { select: { categorie: { select: { label: true } } } },
       },
     }),
     prisma.centerVisit.findMany({
       where: yearFilter ? { visit_date: yearFilter } : undefined,
       select: {
-        request_object: true,
         visit_date: true,
+        prestations: { select: { categorie: { select: { label: true } } } },
       },
     }),
   ])
@@ -76,18 +60,15 @@ export async function getConsolidatedStats(year?: number) {
   }
 
   const themeMap = new Map<string, number>()
-
-  for (const r of rencontres) {
-    for (const need of r.needs_identified) {
-      const theme = classifyTheme(need)
-      themeMap.set(theme, (themeMap.get(theme) ?? 0) + 1)
+  const countByCategorie = (items: { prestations: { categorie: { label: string } }[] }[]) => {
+    for (const it of items) {
+      for (const p of it.prestations) {
+        themeMap.set(p.categorie.label, (themeMap.get(p.categorie.label) ?? 0) + 1)
+      }
     }
   }
-
-  for (const v of centerVisits) {
-    const theme = classifyTheme(v.request_object)
-    themeMap.set(theme, (themeMap.get(theme) ?? 0) + 1)
-  }
+  countByCategorie(rencontres)
+  countByCategorie(centerVisits)
 
   const by_theme = Array.from(themeMap.entries())
     .map(([theme, count]) => ({ theme, count }))
@@ -103,20 +84,9 @@ export async function getActionStats(year?: number) {
     ? { gte: new Date(`${year}-01-01`), lt: new Date(`${year + 1}-01-01`) }
     : undefined
 
-  const actions = await prisma.socialAction.findMany({
+  const total = await prisma.socialAction.count({
     where: yearFilter ? { action_date: yearFilter } : undefined,
-    select: { action_type: true },
   })
 
-  const byTypeMap = new Map<string, number>()
-  for (const a of actions) {
-    byTypeMap.set(a.action_type, (byTypeMap.get(a.action_type) ?? 0) + 1)
-  }
-
-  return {
-    total: actions.length,
-    by_type: Array.from(byTypeMap.entries())
-      .map(([type, count]) => ({ type, count }))
-      .sort((a, b) => b.count - a.count),
-  }
+  return { total }
 }

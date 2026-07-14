@@ -12,6 +12,7 @@ export const UpdateMesureThemeSchema = CreateMesureThemeSchema.partial().extend(
 export const CreateMesureCategorieSchema = z.object({
   label: z.string().min(1, 'Le nom est requis'),
   theme_id: z.string().uuid('theme_id doit être un UUID valide'),
+  situation_finale: z.boolean().optional(),
 })
 
 export const UpdateMesureCategorieSchema = CreateMesureCategorieSchema.partial().extend({

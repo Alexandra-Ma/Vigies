@@ -9,7 +9,7 @@ import { ThemeCard } from '@/components/ui/ThemeCard'
 import { COLOR_PALETTE as PALETTE } from '@/lib/color-palette'
 
 type Theme = { id: string; label: string; color: string | null; archived: boolean; _count: { categories: number } }
-type Categorie = { id: string; label: string; theme_id: string; archived: boolean; theme: Theme; _count: { mesures: number } }
+type Categorie = { id: string; label: string; theme_id: string; archived: boolean; situation_finale: boolean; theme: Theme; _count: { mesures: number } }
 
 function ThemeDrawer({ theme, onClose, onSave }: {
   theme: Theme | Partial<Theme>; onClose: () => void; onSave: (t: Partial<Theme>) => void
@@ -97,6 +97,14 @@ function CategorieDrawer({ categorie, themes, onClose, onSave }: {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="p-3 bg-(--color-surface) rounded-xl border border-(--color-border) flex items-center gap-3">
+            <div className="flex-1">
+              <div className="text-[13px] font-semibold text-(--color-text)">Fait partie de la situation finale</div>
+              <div className="text-[11px] text-(--color-text-muted) mt-0.5">Les mesures de cette sous-catégorie apparaissent dans la checklist de situation finale du suivi</div>
+            </div>
+            <Switch value={!!form.situation_finale} onChange={v => setForm(f => ({ ...f, situation_finale: v }))} />
           </div>
         </div>
 
@@ -259,11 +267,11 @@ export default function AccompagnementPage() {
     setDeleteError(data?.error ?? 'Suppression impossible.')
   }
 
-  const onCreateCategorie = async (label: string, theme_id: string) => {
+  const onCreateCategorie = async (label: string, theme_id: string, situation_finale = false) => {
     const res = await fetch('/api/mesure-categories', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, theme_id }),
+      body: JSON.stringify({ label, theme_id, situation_finale }),
     })
     if (!res.ok) return
     const created = await res.json()
@@ -275,14 +283,14 @@ export default function AccompagnementPage() {
       const res = await fetch(`/api/mesure-categories/${c.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: c.label, theme_id: c.theme_id }),
+        body: JSON.stringify({ label: c.label, theme_id: c.theme_id, situation_finale: c.situation_finale }),
       })
       if (res.ok) {
         const updated = await res.json()
-        setCategories(prev => prev.map(x => x.id === updated.id ? { ...x, label: updated.label, theme_id: updated.theme_id, theme: updated.theme } : x))
+        setCategories(prev => prev.map(x => x.id === updated.id ? { ...x, label: updated.label, theme_id: updated.theme_id, situation_finale: updated.situation_finale, theme: updated.theme } : x))
       }
     } else if (c.theme_id) {
-      await onCreateCategorie(c.label ?? '', c.theme_id)
+      await onCreateCategorie(c.label ?? '', c.theme_id, !!c.situation_finale)
     }
     setEditingCategorie(null)
   }

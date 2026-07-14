@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { UpdatePersonneSituationInitialeSchema } from '@/lib/schemas/suivi-maraude.schema'
+import { UpdatePersonneSituationSchema } from '@/lib/schemas/suivi-maraude.schema'
 import * as SuiviService from '@/lib/services/suivi-maraude.service'
 import { handleError } from '@/lib/api-utils'
 
@@ -10,8 +10,8 @@ export async function PATCH(
   try {
     const { id, personId } = await params
     const body = await req.json()
-    const data = UpdatePersonneSituationInitialeSchema.parse(body)
-    const result = await SuiviService.upsertPersonneSituationInitiale(id, personId, data)
+    const data = UpdatePersonneSituationSchema.parse(body)
+    const result = await SuiviService.upsertPersonneSituation(id, personId, 'INITIALE', data)
     return NextResponse.json(result)
   } catch (err) {
     return handleError(err)

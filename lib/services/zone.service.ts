@@ -3,7 +3,7 @@ import { AppError } from '@/lib/errors'
 import type { CreateZoneInput, UpdateZoneInput, FindOrCreateZoneInput } from '@/lib/schemas/zone.schema'
 
 const withCount = {
-  _count: { select: { situations_initiales: true, maraudes: true, rencontres: true } },
+  _count: { select: { situations: true, maraudes: true, rencontres: true } },
 }
 
 function normalize(label: string): string {
@@ -39,7 +39,7 @@ export async function updateZone(id: string, data: UpdateZoneInput) {
 
 export async function deleteZone(id: string) {
   const zone = await getZoneById(id)
-  const usages = zone._count.situations_initiales + zone._count.maraudes + zone._count.rencontres
+  const usages = zone._count.situations + zone._count.maraudes + zone._count.rencontres
   if (usages > 0) {
     throw new AppError(409, `Impossible de supprimer : ${usages} élément(s) sont associés à cette zone`)
   }

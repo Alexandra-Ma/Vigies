@@ -2,7 +2,10 @@ import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
 import type { CreateCenterVisitInput, UpdateCenterVisitInput } from '@/lib/schemas/center-visit.schema'
 
-const PERSON_INCLUDE = { persons: { include: { person: true } } } as const
+const PERSON_INCLUDE = {
+  persons: { include: { person: true } },
+  prestations: { include: { categorie: true } },
+} as const
 
 export async function createCenterVisit(data: CreateCenterVisitInput) {
   return prisma.$transaction(async (tx) => {
@@ -14,12 +17,10 @@ export async function createCenterVisit(data: CreateCenterVisitInput) {
 
     return tx.centerVisit.create({
       data: {
-        visit_date:      data.visit_date ? new Date(data.visit_date) : undefined,
-        request_object:  data.request_object,
-        action_taken:    data.action_taken,
-        items_delivered: data.items_delivered,
-        staff_member:    data.staff_member,
-        notes:           data.notes,
+        visit_date:   data.visit_date ? new Date(data.visit_date) : undefined,
+        staff_member: data.staff_member,
+        notes:        data.notes,
+        prestations:  { connect: (data.prestation_ids ?? []).map(id => ({ id })) },
         persons: { create: allPersonIds.map(id => ({ person_id: id })) },
       },
       include: PERSON_INCLUDE,
@@ -38,11 +39,13 @@ export async function getCenterVisitById(id: number) {
 
 export async function updateCenterVisit(id: number, data: UpdateCenterVisitInput) {
   await getCenterVisitById(id)
+  const { prestation_ids, visit_date, ...rest } = data
   return prisma.centerVisit.update({
     where: { id },
     data: {
-      ...data,
-      visit_date: data.visit_date ? new Date(data.visit_date) : undefined,
+      ...rest,
+      ...(visit_date ? { visit_date: new Date(visit_date) } : {}),
+      ...(prestation_ids !== undefined && { prestations: { set: prestation_ids.map(id => ({ id })) } }),
     },
     include: PERSON_INCLUDE,
   })

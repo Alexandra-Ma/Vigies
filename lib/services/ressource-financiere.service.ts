@@ -3,7 +3,7 @@ import { AppError } from '@/lib/errors'
 import type { CreateRessourceFinanciereInput, UpdateRessourceFinanciereInput } from '@/lib/schemas/ressource-financiere.schema'
 
 const withCount = {
-  _count: { select: { situations: true, situations_finales: true, suivi_personnes: true } },
+  _count: { select: { situations: true } },
 }
 
 export async function listRessourcesFinancieres() {
@@ -30,7 +30,7 @@ export async function updateRessourceFinanciere(id: string, data: UpdateRessourc
 
 export async function deleteRessourceFinanciere(id: string) {
   const ressource = await getRessourceFinanciereById(id)
-  const usages = ressource._count.situations + ressource._count.situations_finales + ressource._count.suivi_personnes
+  const usages = ressource._count.situations
   if (usages > 0) {
     throw new AppError(409, `Impossible de supprimer : ${usages} situation(s) sont associées à cette ressource`)
   }

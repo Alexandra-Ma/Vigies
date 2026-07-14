@@ -1,23 +1,29 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
+import type { SituationMoment } from '@prisma/client'
 import type {
   CreateSuiviMaraudeInput,
   UpdateSuiviMaraudeInput,
-  UpdatePersonneSituationInitialeInput,
-  UpdatePersonneSituationFinaleInput,
+  UpdatePersonneSituationInput,
   UpdateSuiviPersonneInput,
   CreateAccompagnementInput,
   UpdateAccompagnementInput,
 } from '@/lib/schemas/suivi-maraude.schema'
+
+const situationInclude = {
+  logements: true,
+  ressources: true,
+  situation_familiale: true,
+  zones_stationnement: true,
+  mesures: { include: { categorie: { include: { theme: true } } } },
+}
 
 const suiviInclude = {
   personnes: {
     include: {
       person: true,
       tranche_age: true,
-      ressources: { include: { ressource: true } },
-      situation_initiale: { include: { logements: true, situation_familiale: true, zones_stationnement: true } },
-      situation_finale: { include: { ressources: true, situation_finale_logement: true } },
+      situations: { include: situationInclude },
     },
   },
   maraude: true,
@@ -55,8 +61,11 @@ export async function createSuivi(data: CreateSuiviMaraudeInput) {
           sexe: p.sexe,
           tranche_age_id: p.tranche_age_id,
           origine: p.origine,
-          ressources: {
-            create: (p.ressource_ids ?? []).map((ressource_id) => ({ ressource_id })),
+          situations: {
+            create: [{
+              moment: 'INITIALE',
+              ressources: { connect: (p.ressource_ids ?? []).map((id) => ({ id })) },
+            }],
           },
         })),
       },
@@ -113,98 +122,52 @@ export async function closeSuivi(id: string, data: UpdateSuiviMaraudeInput) {
   })
 }
 
-// ── Situation initiale par personne ──────────────────────
+// ── Situation par personne (snapshot unifié) ─────────────
 
-export async function upsertPersonneSituationInitiale(
+export async function upsertPersonneSituation(
   suiviId: string,
   personId: string,
-  data: UpdatePersonneSituationInitialeInput,
+  moment: SituationMoment,
+  data: UpdatePersonneSituationInput,
 ) {
   await assertPersonneExists(suiviId, personId)
 
   const logementConnect = (data.logement_ids ?? []).map((id) => ({ id }))
+  const ressourceConnect = (data.ressource_ids ?? []).map((id) => ({ id }))
   const zoneConnect = (data.zones_stationnement ?? []).map((id) => ({ id }))
+  const mesureConnect = (data.mesure_ids ?? []).map((id) => ({ id }))
 
-  return prisma.suiviPersonneSituationInitiale.upsert({
-    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
+  return prisma.suiviPersonneSituation.upsert({
+    where: { suivi_id_person_id_moment: { suivi_id: suiviId, person_id: personId, moment } },
     create: {
       suivi_id: suiviId,
       person_id: personId,
+      moment,
       situation_familiale_id: data.situation_familiale_id ?? null,
       notes: data.notes ?? null,
       logements: { connect: logementConnect },
+      ressources: { connect: ressourceConnect },
       zones_stationnement: { connect: zoneConnect },
+      mesures: { connect: mesureConnect },
     },
     update: {
-      ...(data.situation_familiale_id !== undefined && {
-        situation_familiale_id: data.situation_familiale_id,
-      }),
+      ...(data.situation_familiale_id !== undefined && { situation_familiale_id: data.situation_familiale_id }),
       ...(data.notes !== undefined && { notes: data.notes }),
-      ...(data.logement_ids !== undefined && {
-        logements: { set: logementConnect },
-      }),
-      ...(data.zones_stationnement !== undefined && {
-        zones_stationnement: { set: zoneConnect },
-      }),
+      ...(data.logement_ids !== undefined && { logements: { set: logementConnect } }),
+      ...(data.ressource_ids !== undefined && { ressources: { set: ressourceConnect } }),
+      ...(data.zones_stationnement !== undefined && { zones_stationnement: { set: zoneConnect } }),
+      ...(data.mesure_ids !== undefined && { mesures: { set: mesureConnect } }),
     },
-    include: { logements: true, situation_familiale: true, zones_stationnement: true },
+    include: situationInclude,
   })
 }
 
-// ── Situation finale par personne ─────────────────────────
-
-export async function upsertPersonneSituationFinale(
-  suiviId: string,
-  personId: string,
-  data: UpdatePersonneSituationFinaleInput,
-) {
-  await assertPersonneExists(suiviId, personId)
-
-  const ressourceConnect = (data.ressource_ids ?? []).map((id) => ({ id }))
-
-  return prisma.suiviPersonneSituationFinale.upsert({
-    where: { suivi_id_person_id: { suivi_id: suiviId, person_id: personId } },
-    create: {
-      suivi_id: suiviId,
-      person_id: personId,
-      sante_acces_droits: data.sante_acces_droits ?? [],
-      sante_acces_soins: data.sante_acces_soins ?? [],
-      sante_prevention: data.sante_prevention ?? [],
-      mesure_enfance_placement: data.mesure_enfance_placement ?? false,
-      mesure_enfance_educative: data.mesure_enfance_educative ?? false,
-      logement_asll_projet: data.logement_asll_projet ?? [],
-      logement_asll_acces: data.logement_asll_acces ?? [],
-      logement_asll_maintien: data.logement_asll_maintien ?? [],
-      mediation_tiers: data.mediation_tiers ?? [],
-      mediation_finalite: data.mediation_finalite ?? [],
-      budget_mesures: data.budget_mesures ?? [],
-      insertion_orientation: data.insertion_orientation ?? [],
-      insertion_aides: data.insertion_aides ?? [],
-      situation_finale_logement_id: data.situation_finale_logement_id ?? null,
-      notes: data.notes ?? null,
-      ressources: { connect: ressourceConnect },
-    },
-    update: {
-      ...(data.sante_acces_droits !== undefined && { sante_acces_droits: data.sante_acces_droits }),
-      ...(data.sante_acces_soins !== undefined && { sante_acces_soins: data.sante_acces_soins }),
-      ...(data.sante_prevention !== undefined && { sante_prevention: data.sante_prevention }),
-      ...(data.mesure_enfance_placement !== undefined && { mesure_enfance_placement: data.mesure_enfance_placement }),
-      ...(data.mesure_enfance_educative !== undefined && { mesure_enfance_educative: data.mesure_enfance_educative }),
-      ...(data.logement_asll_projet !== undefined && { logement_asll_projet: data.logement_asll_projet }),
-      ...(data.logement_asll_acces !== undefined && { logement_asll_acces: data.logement_asll_acces }),
-      ...(data.logement_asll_maintien !== undefined && { logement_asll_maintien: data.logement_asll_maintien }),
-      ...(data.mediation_tiers !== undefined && { mediation_tiers: data.mediation_tiers }),
-      ...(data.mediation_finalite !== undefined && { mediation_finalite: data.mediation_finalite }),
-      ...(data.budget_mesures !== undefined && { budget_mesures: data.budget_mesures }),
-      ...(data.insertion_orientation !== undefined && { insertion_orientation: data.insertion_orientation }),
-      ...(data.insertion_aides !== undefined && { insertion_aides: data.insertion_aides }),
-      ...(data.situation_finale_logement_id !== undefined && { situation_finale_logement_id: data.situation_finale_logement_id }),
-      ...(data.notes !== undefined && { notes: data.notes }),
-      ...(data.ressource_ids !== undefined && {
-        ressources: { set: ressourceConnect },
-      }),
-    },
-    include: { ressources: true, situation_finale_logement: true },
+// Situation « courante » d'une personne = snapshot le plus récent (index [person_id, captured_at]).
+export async function getLatestSituation(personId: string) {
+  return prisma.suiviPersonneSituation.findFirst({
+    where: { person_id: personId },
+    orderBy: { captured_at: 'desc' },
+    include: situationInclude,
   })
 }
 
@@ -228,14 +191,8 @@ export async function updatePersonne(
       ...(data.sexe !== undefined && { sexe: data.sexe }),
       ...(data.tranche_age_id !== undefined && { tranche_age_id: data.tranche_age_id }),
       ...(data.origine !== undefined && { origine: data.origine }),
-      ...(data.ressource_ids !== undefined && {
-        ressources: {
-          deleteMany: {},
-          create: data.ressource_ids.map((ressource_id) => ({ ressource_id })),
-        },
-      }),
     },
-    include: { person: true, tranche_age: true, ressources: { include: { ressource: true } } },
+    include: { person: true, tranche_age: true },
   })
 }
 
@@ -261,7 +218,8 @@ export async function removePersonne(suiviId: string, personId: string) {
 // ── Accompagnement social ─────────────────────────────────
 
 const accompagnementInclude = {
-  mesure_ref: { include: { categorie: { include: { theme: true } } } },
+  mesure: { include: { categorie: { include: { theme: true } } } },
+  statut: true,
 }
 
 async function assertPersonneExists(suiviId: string, personId: string) {
@@ -289,16 +247,27 @@ export async function createAccompagnement(
   await assertPersonneExists(suiviId, personId)
   const mesure = await prisma.mesure.findUnique({ where: { id: data.mesure_id } })
   if (!mesure || mesure.archived) throw new AppError(404, 'Mesure non trouvée')
+  const statutId = data.statut_id ?? (await resolveDefaultStatutId())
   return prisma.suiviPersonneAccompagnement.create({
     data: {
       suivi_id: suiviId,
       person_id: personId,
       mesure_id: data.mesure_id,
-      statut: data.statut ?? 'ENGAGEE',
+      statut_entite_id: statutId,
       note: data.note ?? null,
     },
     include: accompagnementInclude,
   })
+}
+
+// Statut appliqué par défaut à l'engagement : celui marqué `is_default`,
+// sinon le premier par ordre d'affichage.
+async function resolveDefaultStatutId() {
+  const statut =
+    (await prisma.mesureStatut.findFirst({ where: { is_default: true }, orderBy: { sort_order: 'asc' } })) ??
+    (await prisma.mesureStatut.findFirst({ orderBy: { sort_order: 'asc' } }))
+  if (!statut) throw new AppError(500, 'Aucun statut de mesure configuré')
+  return statut.id
 }
 
 async function findAccompagnementOrThrow(suiviId: string, personId: string, accompagnementId: string) {
@@ -310,15 +279,15 @@ async function findAccompagnementOrThrow(suiviId: string, personId: string, acco
   return item
 }
 
-function assertNotArchived(item: { mesure_ref: { archived: boolean; categorie: { archived: boolean; theme: { archived: boolean } } } | null }) {
-  const m = item.mesure_ref
+function assertNotArchived(item: { mesure: { archived: boolean; categorie: { archived: boolean; theme: { archived: boolean } } } | null }) {
+  const m = item.mesure
   if (m && (m.archived || m.categorie.archived || m.categorie.theme.archived)) {
     throw new AppError(409, 'Mesure archivée : consultation uniquement')
   }
 }
 
-function assertRemovable(item: { statut: string; note: string | null }) {
-  if (item.statut !== 'ENGAGEE' || item.note?.trim()) {
+function assertRemovable(item: { statut: { is_default: boolean }; note: string | null }) {
+  if (!item.statut.is_default || item.note?.trim()) {
     throw new AppError(409, 'Impossible de retirer une mesure dont le statut a évolué ou qui comporte une note')
   }
 }
@@ -335,7 +304,7 @@ export async function updateAccompagnement(
   return prisma.suiviPersonneAccompagnement.update({
     where: { id: accompagnementId },
     data: {
-      ...(data.statut !== undefined && { statut: data.statut }),
+      ...(data.statut_id !== undefined && { statut_entite_id: data.statut_id }),
       ...(data.note !== undefined && { note: data.note }),
     },
     include: accompagnementInclude,

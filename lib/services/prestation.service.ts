@@ -62,12 +62,8 @@ export async function deletePrestation(id: string) {
 }
 
 export async function getUsageCounts(): Promise<Record<string, number>> {
-  const rows = await prisma.$queryRaw<{ label: string; count: bigint }[]>`
-    SELECT label, COUNT(*) as count FROM (
-      SELECT unnest(services_provided) AS label FROM "Rencontre"
-      UNION ALL
-      SELECT unnest(items_delivered) AS label FROM "CenterVisit"
-    ) t GROUP BY label
-  `
-  return Object.fromEntries(rows.map(r => [r.label, Number(r.count)]))
+  const rows = await prisma.prestation.findMany({
+    select: { id: true, _count: { select: { rencontres: true, center_visits: true } } },
+  })
+  return Object.fromEntries(rows.map(r => [r.id, r._count.rencontres + r._count.center_visits]))
 }

@@ -114,8 +114,6 @@ export default function AjoutVenuePage() {
     if (!canSubmit || saving) return
     setSaving(true)
     try {
-      const motifLabels = motif.map(id => objetsAccueil.find(o => o.id === id)?.label ?? id)
-
       // Build persons list: committed + any in-progress input
       const allPersons = [...selectedPersons]
       if (query.trim() && !allPersons.some(p => p.kind === 'existing')) {
@@ -142,8 +140,7 @@ export default function AjoutVenuePage() {
         body: JSON.stringify({
           person_ids,
           new_persons,
-          request_object: motifLabels[0] ?? 'Accueil',
-          items_delivered: motifLabels,
+          prestation_ids: motif,
           staff_member: 'LM',
           notes: notes || undefined,
           visit_date: new Date().toISOString(),

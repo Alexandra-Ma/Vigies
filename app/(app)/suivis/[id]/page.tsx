@@ -13,10 +13,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useReferentiel } from '@/lib/hooks/useReferentiel'
 import { ZoneMultiCombobox } from '@/components/ui/ZoneCombobox'
-import type {
-  AccompagnementStatut,
-  JournalKind,
-} from '@prisma/client'
+import type { JournalKind } from '@prisma/client'
 
 // ── Libellés FR ──────────────────────────────────────────────
 
@@ -33,7 +30,7 @@ const ORIGINE_OPTIONS = toOptions(ORIGINE_LABELS)
 // ── Référentiel mesures d'accompagnement ─────────────────────
 
 type MesureRef = { id: string; label: string }
-type CategorieRef = { id: string; label: string; mesures: MesureRef[] }
+type CategorieRef = { id: string; label: string; situation_finale: boolean; mesures: MesureRef[] }
 type ThemeRef = { id: string; label: string; color: string | null; categories: CategorieRef[] }
 
 function findMesureContext(themes: ThemeRef[], mesureId: string) {
@@ -46,13 +43,15 @@ function findMesureContext(themes: ThemeRef[], mesureId: string) {
   return undefined
 }
 
-const STATUTS: { id: AccompagnementStatut; label: string; color: string }[] = [
-  { id: 'ENGAGEE',   label: 'Engagée',   color: 'var(--color-primary)' },
-  { id: 'EN_COURS',  label: 'En cours',  color: 'var(--color-warning)' },
-  { id: 'TERMINEE',  label: 'Terminée',  color: 'var(--color-success)' },
-  { id: 'ECHEC',     label: 'Échec',     color: 'var(--color-danger)' },
-  { id: 'SUSPENDUE', label: 'Suspendue', color: 'var(--color-text-muted)' },
-]
+// Statut de mesure (référentiel admin-configurable)
+type StatutRef = {
+  id: string
+  label: string
+  color: string | null
+  sort_order: number
+  is_default: boolean
+  is_terminal: boolean
+}
 
 const JOURNAL_KIND_FILTERS = [
   { id: 'all' as const,    label: 'Tout' },
@@ -65,25 +64,24 @@ const JOURNAL_KIND_FILTERS = [
 
 type ReferentielItem = { id: string; label: string }
 
+type SituationSnapshot = {
+  moment: 'INITIALE' | 'FINALE'
+  logements: ReferentielItem[]
+  ressources: ReferentielItem[]
+  situation_familiale_id: string | null
+  zones_stationnement: ReferentielItem[]
+  mesures: { id: string }[]
+  notes: string | null
+}
+
 type SuiviPersonne = {
   person_id: string
   sexe: string | null
   tranche_age_id: string | null
   origine: string | null
-  ressources: { ressource: ReferentielItem }[]
   notes_accompagnement: string | null
   person: { id: string; alias: string | null; first_name: string | null; last_name: string | null }
-  situation_initiale: {
-    logements: ReferentielItem[]
-    situation_familiale_id: string | null
-    zones_stationnement: ReferentielItem[]
-    notes: string | null
-  } | null
-  situation_finale: {
-    ressources: ReferentielItem[]
-    situation_finale_logement_id: string | null
-    notes: string | null
-  } | null
+  situations: SituationSnapshot[]
 }
 
 type SuiviComplet = {
@@ -100,20 +98,20 @@ type AccompagnementItem = {
   suivi_id: string
   person_id: string
   mesure_id: string
-  mesure_ref: {
+  mesure: {
     id: string
     label: string
     archived: boolean
     categorie: { id: string; label: string; archived: boolean; theme: { id: string; label: string; color: string | null; archived: boolean } }
   }
-  statut: AccompagnementStatut
+  statut: StatutRef
   note: string | null
   created_at: string
   updated_at: string
 }
 
 function isArchivedAccompagnement(item: AccompagnementItem): boolean {
-  return item.mesure_ref.archived || item.mesure_ref.categorie.archived || item.mesure_ref.categorie.theme.archived
+  return item.mesure.archived || item.mesure.categorie.archived || item.mesure.categorie.theme.archived
 }
 
 type JournalEntry = {
@@ -289,8 +287,6 @@ function CollapsibleBlock({ title, summary, badge, defaultOpen = false, children
 
 // ── Pill mesure avec statut ────────────────────────────────────
 
-const PILL_PRIORITY: AccompagnementStatut[] = ['EN_COURS', 'ENGAGEE', 'TERMINEE', 'ECHEC', 'SUSPENDUE']
-
 function MesurePill({ label, states, onEngage, onClickActive }: {
   label: string
   states: AccompagnementItem[]
@@ -299,9 +295,10 @@ function MesurePill({ label, states, onEngage, onClickActive }: {
 }) {
   const isOn = states.length > 0
   const primary = isOn
-    ? states.slice().sort((a, b) => PILL_PRIORITY.indexOf(a.statut) - PILL_PRIORITY.indexOf(b.statut))[0]
+    ? states.slice().sort((a, b) => a.statut.sort_order - b.statut.sort_order)[0]
     : null
-  const statut = primary ? STATUTS.find(s => s.id === primary.statut) : null
+  const statut = primary?.statut ?? null
+  const color = statut?.color ?? 'var(--color-text-muted)'
   const archived = !!primary && isArchivedAccompagnement(primary)
   return (
     <button
@@ -313,9 +310,9 @@ function MesurePill({ label, states, onEngage, onClickActive }: {
         archived && 'border-dashed opacity-70',
       )}
       style={isOn ? {
-        background: statut?.color + '15',
-        borderColor: statut?.color,
-        color: statut?.color,
+        background: color + '15',
+        borderColor: color,
+        color: color,
       } : {
         background: 'var(--color-surface)',
         borderColor: 'var(--color-border)',
@@ -325,14 +322,14 @@ function MesurePill({ label, states, onEngage, onClickActive }: {
       {isOn ? (
         archived
           ? <Lock size={10} className="shrink-0" />
-          : <span className="w-2 h-2 rounded-full shrink-0" style={{ background: statut?.color }} />
+          : <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
       ) : (
         <Plus size={11} className="opacity-50 shrink-0" />
       )}
       {label}
-      {isOn && primary?.statut === 'TERMINEE' && <Check size={11} className="shrink-0" />}
+      {isOn && primary?.statut.is_terminal && <Check size={11} className="shrink-0" />}
       {states.length > 1 && (
-        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold" style={{ background: statut?.color, color: '#fff' }}>
+        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold" style={{ background: color, color: '#fff' }}>
           {states.length}
         </span>
       )}
@@ -347,7 +344,7 @@ function withArchivedMesures(themes: ThemeRef[], accompagnements: Accompagnement
   accompagnements
     .filter(a => a.person_id === personId && isArchivedAccompagnement(a))
     .forEach(a => {
-      const { mesure_ref: m } = a
+      const { mesure: m } = a
       let theme = merged.find(t => t.id === m.categorie.theme.id)
       if (!theme) {
         theme = { id: m.categorie.theme.id, label: m.categorie.theme.label, color: m.categorie.theme.color, categories: [] }
@@ -355,7 +352,7 @@ function withArchivedMesures(themes: ThemeRef[], accompagnements: Accompagnement
       }
       let categorie = theme.categories.find(c => c.id === m.categorie.id)
       if (!categorie) {
-        categorie = { id: m.categorie.id, label: m.categorie.label, mesures: [] }
+        categorie = { id: m.categorie.id, label: m.categorie.label, situation_finale: false, mesures: [] }
         theme.categories.push(categorie)
       }
       if (!categorie.mesures.some(x => x.id === m.id)) categorie.mesures.push({ id: m.id, label: m.label })
@@ -378,13 +375,13 @@ function AccompagnementMatrix({ personId, themes: activeThemes, accompagnements,
   const countByTheme = useMemo(() => {
     const c: Record<string, number> = {}
     themes.forEach(t => {
-      c[t.id] = accompagnements.filter(a => a.person_id === personId && a.mesure_ref.categorie.theme.id === t.id).length
+      c[t.id] = accompagnements.filter(a => a.person_id === personId && a.mesure.categorie.theme.id === t.id).length
     })
     return c
   }, [themes, accompagnements, personId])
 
   const findItems = (mesureId: string) =>
-    accompagnements.filter(a => a.person_id === personId && a.mesure_ref.id === mesureId)
+    accompagnements.filter(a => a.person_id === personId && a.mesure.id === mesureId)
 
   if (!theme) {
     return <p className="text-[12px] text-(--color-text-muted)">Aucune catégorie d'accompagnement configurée.</p>
@@ -463,15 +460,16 @@ function MesureAttemptList({ items, onSelect, canEngageAnother, onEngageAnother,
         <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-3">{items.length} tentatives</p>
         <div className="space-y-2">
           {items.map((item, i) => {
-            const statut = STATUTS.find(s => s.id === item.statut)
+            const statut = item.statut
+            const color = statut.color ?? 'var(--color-text-muted)'
             return (
               <button key={item.id} type="button" onClick={() => onSelect(item)}
                 className="w-full flex items-center gap-3 p-3 rounded-xl border border-(--color-border) bg-(--color-surface-alt) hover:border-(--color-primary) transition-colors text-left cursor-pointer">
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: statut?.color }} />
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-[13px] font-semibold text-(--color-text)">Tentative {i + 1}</span>
-                    <span className="text-[11px] font-semibold" style={{ color: statut?.color }}>{statut?.label}</span>
+                    <span className="text-[11px] font-semibold" style={{ color }}>{statut.label}</span>
                   </div>
                   <p className="text-[11px] text-(--color-text-muted) mt-0.5 truncate">
                     {formatDate(item.created_at)}{item.note?.trim() ? ` · ${item.note.trim()}` : ''}
@@ -494,20 +492,21 @@ function MesureAttemptList({ items, onSelect, canEngageAnother, onEngageAnother,
   )
 }
 
-function MesureAttemptDetail({ item, attemptLabel, onBack, canEngageAnother, onUpdate, onRemove, onEngageAnother, onClose }: {
+function MesureAttemptDetail({ item, statuts, attemptLabel, onBack, canEngageAnother, onUpdate, onRemove, onEngageAnother, onClose }: {
   item: AccompagnementItem
+  statuts: StatutRef[]
   attemptLabel: string | null
   onBack: (() => void) | null
   canEngageAnother: boolean
-  onUpdate: (statut: AccompagnementStatut, note: string) => void
+  onUpdate: (statutId: string, note: string) => void
   onRemove: () => void
   onEngageAnother: () => void
   onClose: () => void
 }) {
-  const [statut, setStatut] = useState<AccompagnementStatut>(item.statut)
+  const [statutId, setStatutId] = useState<string>(item.statut.id)
   const [note, setNote] = useState(item.note ?? '')
   const readOnly = isArchivedAccompagnement(item)
-  const canRemove = item.statut === 'ENGAGEE' && !item.note?.trim()
+  const canRemove = item.statut.is_default && !item.note?.trim()
 
   return (
     <>
@@ -530,21 +529,22 @@ function MesureAttemptDetail({ item, attemptLabel, onBack, canEngageAnother, onU
         <div>
           <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wider mb-2">Statut</p>
           <div className="flex flex-wrap gap-2">
-            {STATUTS.map(s => {
-              const on = statut === s.id
+            {statuts.map(s => {
+              const on = statutId === s.id
+              const color = s.color ?? 'var(--color-text-muted)'
               return (
-                <button key={s.id} type="button" disabled={readOnly} onClick={() => setStatut(s.id)}
+                <button key={s.id} type="button" disabled={readOnly} onClick={() => setStatutId(s.id)}
                   className={cn(
                     'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors',
                     readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                   )}
                   style={on ? {
-                    background: s.color + '15', borderColor: s.color, color: s.color,
+                    background: color + '15', borderColor: color, color: color,
                   } : {
                     background: 'var(--color-surface)', borderColor: 'var(--color-border)', color: 'var(--color-text-muted)',
                   }}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: s.color }} />
+                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: color }} />
                   {s.label}
                 </button>
               )
@@ -581,7 +581,7 @@ function MesureAttemptDetail({ item, attemptLabel, onBack, canEngageAnother, onU
             </Button>
             <div className="flex-1" />
             <Button variant="secondary" size="sm" onClick={onClose}>Annuler</Button>
-            <Button size="sm" icon={<Check size={14} />} onClick={() => onUpdate(statut, note)}>Enregistrer</Button>
+            <Button size="sm" icon={<Check size={14} />} onClick={() => onUpdate(statutId, note)}>Enregistrer</Button>
           </>
         )}
       </div>
@@ -589,17 +589,18 @@ function MesureAttemptDetail({ item, attemptLabel, onBack, canEngageAnother, onU
   )
 }
 
-function MesurePopover({ items, personLabel: personLabelProp, onClose, onUpdate, onRemove, onEngageAnother }: {
+function MesurePopover({ items, statuts, personLabel: personLabelProp, onClose, onUpdate, onRemove, onEngageAnother }: {
   items: AccompagnementItem[]
+  statuts: StatutRef[]
   personLabel: string
   onClose: () => void
-  onUpdate: (itemId: string, statut: AccompagnementStatut, note: string) => void
+  onUpdate: (itemId: string, statutId: string, note: string) => void
   onRemove: (itemId: string) => void
   onEngageAnother: () => Promise<AccompagnementItem>
 }) {
   const [selected, setSelected] = useState<AccompagnementItem | null>(() => items.length === 1 ? items[0] : null)
   const first = items[0]
-  const theme = first.mesure_ref.categorie.theme
+  const theme = first.mesure.categorie.theme
   const themeColor = theme.color ?? 'var(--color-text-muted)'
   const canEngageAnother = !isArchivedAccompagnement(first)
   // Inclut l'entrée nouvellement créée même si `items` (prop dérivée du parent) n'a pas encore été rafraîchi.
@@ -621,9 +622,9 @@ function MesurePopover({ items, personLabel: personLabelProp, onClose, onUpdate,
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[10px] font-bold text-(--color-text-faint) uppercase tracking-wider">
-              {personLabelProp ? `${personLabelProp} · ` : ''}{theme.label} › {first.mesure_ref.categorie.label}
+              {personLabelProp ? `${personLabelProp} · ` : ''}{theme.label} › {first.mesure.categorie.label}
             </p>
-            <p className="text-[16px] font-bold text-(--color-text) leading-tight">{first.mesure_ref.label}</p>
+            <p className="text-[16px] font-bold text-(--color-text) leading-tight">{first.mesure.label}</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-(--color-text-muted) hover:bg-(--color-surface-alt) cursor-pointer">
             <X size={16} />
@@ -634,10 +635,11 @@ function MesurePopover({ items, personLabel: personLabelProp, onClose, onUpdate,
           <MesureAttemptDetail
             key={selected.id}
             item={selected}
+            statuts={statuts}
             attemptLabel={allItems.length > 1 ? `Tentative ${allItems.findIndex(i => i.id === selected.id) + 1}/${allItems.length}` : null}
             onBack={allItems.length > 1 ? () => setSelected(null) : null}
             canEngageAnother={canEngageAnother}
-            onUpdate={(statut, note) => { onUpdate(selected.id, statut, note); onClose() }}
+            onUpdate={(statutId, note) => { onUpdate(selected.id, statutId, note); onClose() }}
             onRemove={() => { onRemove(selected.id); onClose() }}
             onEngageAnother={handleEngageAnother}
             onClose={onClose}
@@ -657,9 +659,57 @@ function MesurePopover({ items, personLabel: personLabelProp, onClose, onUpdate,
   )
 }
 
+// ── Panneau comparatif Évolution de la situation ──────────────
+
+function SituationEvolution({ initiale, finale, situationsFamiliales }: {
+  initiale: SituationSnapshot | null
+  finale: SituationSnapshot | null
+  situationsFamiliales: ReferentielItem[]
+}) {
+  if (!initiale && !finale) return null
+  const hasFinale = !!finale
+  const famLabel = (id: string | null | undefined) =>
+    id ? (situationsFamiliales.find(s => s.id === id)?.label ?? '—') : '—'
+  const listLabel = (items: ReferentielItem[] | undefined) =>
+    items && items.length ? items.map(i => i.label).join(', ') : '—'
+
+  const rows = [
+    { label: 'Composition', before: famLabel(initiale?.situation_familiale_id), after: famLabel(finale?.situation_familiale_id) },
+    { label: 'Logement',    before: listLabel(initiale?.logements),             after: listLabel(finale?.logements) },
+    { label: 'Ressources',  before: listLabel(initiale?.ressources),            after: listLabel(finale?.ressources) },
+    { label: 'Zones',       before: listLabel(initiale?.zones_stationnement),   after: listLabel(finale?.zones_stationnement) },
+  ]
+
+  return (
+    <div className="border border-(--color-border) rounded-xl overflow-hidden mt-2">
+      <div className="px-3 py-2.5 bg-(--color-surface-alt) border-b border-(--color-border)">
+        <span className="text-[11px] font-bold text-(--color-text-muted) uppercase tracking-wider">Évolution de la situation</span>
+      </div>
+      <div className="divide-y divide-(--color-border)">
+        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 px-3 py-1.5 text-[10px] font-bold text-(--color-text-faint) uppercase tracking-wide">
+          <span></span><span>À l&apos;ouverture</span><span>À la clôture</span><span className="w-4" />
+        </div>
+        {rows.map(row => {
+          const changed = hasFinale && row.before !== row.after
+          return (
+            <div key={row.label} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 px-3 py-2 items-center">
+              <span className="text-[12px] font-semibold text-(--color-text)">{row.label}</span>
+              <span className="text-[12px] text-(--color-text-muted) truncate" title={row.before}>{row.before}</span>
+              <span className={cn('text-[12px] truncate', changed ? 'font-semibold text-(--color-text)' : 'text-(--color-text-muted)')} title={row.after}>{row.after}</span>
+              <span className="w-4 flex justify-center">
+                {changed && <Check size={13} className="text-(--color-success)" />}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // ── PersonneOnglet ─────────────────────────────────────────────
 
-function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges, situationsFamiliales, themes, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
+function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges, situationsFamiliales, themes, statuts, accompagnements, onAccompagnementAdd, onAccompagnementUpdate, onAccompagnementRemove, onJournalAdd }: {
   p: SuiviPersonne
   suiviId: string
   isMock: boolean
@@ -668,48 +718,59 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
   trancheAges: ReferentielItem[]
   situationsFamiliales: ReferentielItem[]
   themes: ThemeRef[]
+  statuts: StatutRef[]
   accompagnements: AccompagnementItem[]
   onAccompagnementAdd: (item: AccompagnementItem) => void
   onAccompagnementUpdate: (id: string, data: Partial<AccompagnementItem>) => void
   onAccompagnementRemove: (id: string) => void
   onJournalAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => void
 }) {
+  // Snapshots dérivés du tableau situations
+  const initiale = p.situations.find(s => s.moment === 'INITIALE') ?? null
+  const finale = p.situations.find(s => s.moment === 'FINALE') ?? null
+
   // Identité
   const [sexe, setSexe] = useState<string | null>(p.sexe)
   const [tranche, setTranche] = useState<string | null>(p.tranche_age_id)
   const [origine, setOrigine] = useState<string | null>(p.origine)
-  const [ressourcesType, setRessourcesType] = useState<string[]>(p.ressources.map(r => r.ressource.id))
   const [saving, setSaving] = useState(false)
 
   // Situation initiale par personne
   const [initLogementIds, setInitLogementIds] = useState<string[]>(
-    p.situation_initiale?.logements.map(l => l.id) ?? []
+    initiale?.logements.map(l => l.id) ?? []
+  )
+  const [initRessourceIds, setInitRessourceIds] = useState<string[]>(
+    initiale?.ressources.map(r => r.id) ?? []
   )
   const [initSituFam, setInitSituFam] = useState<string | null>(
-    p.situation_initiale?.situation_familiale_id ?? null
+    initiale?.situation_familiale_id ?? null
   )
   const [initZones, setInitZones] = useState<ReferentielItem[]>(
-    p.situation_initiale?.zones_stationnement ?? []
+    initiale?.zones_stationnement ?? []
   )
-  const [initNotes, setInitNotes] = useState(p.situation_initiale?.notes ?? '')
+  const [initNotes, setInitNotes] = useState(initiale?.notes ?? '')
   const [savingInit, setSavingInit] = useState(false)
 
   // Situation finale par personne
-  const [finLogement, setFinLogement] = useState<string | null>(
-    p.situation_finale?.situation_finale_logement_id ?? null
+  const [finLogementIds, setFinLogementIds] = useState<string[]>(
+    finale?.logements.map(l => l.id) ?? []
   )
   const [finRessourceIds, setFinRessourceIds] = useState<string[]>(
-    p.situation_finale?.ressources.map(r => r.id) ?? []
+    finale?.ressources.map(r => r.id) ?? []
   )
-  const [finNotes, setFinNotes] = useState(p.situation_finale?.notes ?? '')
+  const [finMesureIds, setFinMesureIds] = useState<string[]>(
+    finale?.mesures.map(m => m.id) ?? []
+  )
+  const [finNotes, setFinNotes] = useState(finale?.notes ?? '')
   const [savingFin, setSavingFin] = useState(false)
   const [finDirty, setFinDirty] = useState(false)
 
   const [popoverMesureId, setPopoverMesureId] = useState<string | null>(null)
   const popoverItems = useMemo(
-    () => popoverMesureId ? accompagnements.filter(a => a.person_id === p.person_id && a.mesure_ref.id === popoverMesureId) : [],
+    () => popoverMesureId ? accompagnements.filter(a => a.person_id === p.person_id && a.mesure.id === popoverMesureId) : [],
     [accompagnements, popoverMesureId, p.person_id],
   )
+  const defaultStatut = useMemo(() => statuts.find(s => s.is_default) ?? statuts[0] ?? null, [statuts])
   const [notesAccomp, setNotesAccomp] = useState(p.notes_accompagnement ?? '')
 
   const label = personLabel(p.person)
@@ -725,9 +786,18 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
     initZones.length > 0 ? initZones.map(z => z.label).join(', ') : null,
   ].filter(Boolean).join(' · ') || 'Non renseignée'
 
+  // Catégories de mesures marquées « situation finale » (via /admin/accompagnement)
+  const situationFinaleThemes = useMemo(
+    () => themes
+      .map(t => ({ ...t, categories: t.categories.filter(c => c.situation_finale) }))
+      .filter(t => t.categories.length > 0),
+    [themes],
+  )
+
   const finSummary = [
-    finLogement ? logements.find(l => l.id === finLogement)?.label : null,
+    finLogementIds.length > 0 ? `${finLogementIds.length} logement(s)` : null,
     finRessourceIds.length > 0 ? `${finRessourceIds.length} ressource(s)` : null,
+    finMesureIds.length > 0 ? `${finMesureIds.length} mesure(s)` : null,
   ].filter(Boolean).join(' · ') || 'Non renseignée'
 
   const personAccompagnements = accompagnements.filter(a => a.person_id === p.person_id)
@@ -739,7 +809,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
       await fetch(`/api/suivis/${suiviId}/personnes/${p.person_id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sexe, tranche_age_id: tranche, origine, ressource_ids: ressourcesType }),
+        body: JSON.stringify({ sexe, tranche_age_id: tranche, origine }),
       })
     } finally { setSaving(false) }
   }
@@ -763,6 +833,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           logement_ids: initLogementIds,
+          ressource_ids: initRessourceIds,
           situation_familiale_id: initSituFam,
           zones_stationnement: initZones.map(z => z.id),
           notes: initNotes || null,
@@ -779,8 +850,9 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          logement_ids: finLogementIds,
           ressource_ids: finRessourceIds,
-          situation_finale_logement_id: finLogement,
+          mesure_ids: finMesureIds,
           notes: finNotes || null,
         }),
       })
@@ -792,11 +864,12 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
     const ctx = findMesureContext(themes, mesureId)
     if (!ctx) throw new Error('Mesure introuvable dans le référentiel actif')
     const now = new Date().toISOString()
+    if (!defaultStatut) throw new Error('Aucun statut de mesure configuré')
     const localItem: AccompagnementItem = {
       id: crypto.randomUUID(), suivi_id: suiviId, person_id: p.person_id,
       mesure_id: mesureId,
-      mesure_ref: { id: ctx.mesure.id, label: ctx.mesure.label, archived: false, categorie: { id: ctx.categorie.id, label: ctx.categorie.label, archived: false, theme: { id: ctx.theme.id, label: ctx.theme.label, color: ctx.theme.color, archived: false } } },
-      statut: 'ENGAGEE', note: null,
+      mesure: { id: ctx.mesure.id, label: ctx.mesure.label, archived: false, categorie: { id: ctx.categorie.id, label: ctx.categorie.label, archived: false, theme: { id: ctx.theme.id, label: ctx.theme.label, color: ctx.theme.color, archived: false } } },
+      statut: defaultStatut, note: null,
       created_at: now, updated_at: now,
     }
     const journalPayload = {
@@ -824,16 +897,16 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
     return item
   }
 
-  const handleUpdate = async (itemId: string, statut: AccompagnementStatut, note: string) => {
+  const handleUpdate = async (itemId: string, statutId: string, note: string) => {
     const item = accompagnements.find(a => a.id === itemId)
     if (!item) return
-    onAccompagnementUpdate(item.id, { statut, note: note || null })
-    if (statut !== item.statut) {
-      const statutLabel = STATUTS.find(s => s.id === statut)?.label
-      const theme = item.mesure_ref.categorie.theme
+    const newStatut = statuts.find(s => s.id === statutId) ?? item.statut
+    onAccompagnementUpdate(item.id, { statut: newStatut, note: note || null })
+    if (statutId !== item.statut.id) {
+      const theme = item.mesure.categorie.theme
       const journalPayload = {
         kind: 'STATUS' as const,
-        text: `${label} · Statut → ${statutLabel} · ${theme.label} › ${item.mesure_ref.label}${note.trim() ? `\n${note.trim()}` : ''}`,
+        text: `${label} · Statut → ${newStatut.label} · ${theme.label} › ${item.mesure.label}${note.trim() ? `\n${note.trim()}` : ''}`,
         icon: 'Check',
         theme_color: theme.color,
         theme: theme.id,
@@ -843,14 +916,14 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
       if (!isMock) {
         const res = await fetch(
           `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${item.id}`,
-          { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut, note: note || null }) }
+          { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut_id: statutId, note: note || null }) }
         )
         if (res.ok) await addJournalEntryApi(suiviId, journalPayload)
       }
     } else if (!isMock) {
       await fetch(
         `/api/suivis/${suiviId}/personnes/${p.person_id}/accompagnement/${item.id}`,
-        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut, note: note || null }) }
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statut_id: statutId, note: note || null }) }
       )
     }
   }
@@ -858,11 +931,11 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
   const handleRemove = async (itemId: string) => {
     const item = accompagnements.find(a => a.id === itemId)
     if (!item) return
-    if (item.statut !== 'ENGAGEE' || item.note?.trim()) return
-    const theme = item.mesure_ref.categorie.theme
+    if (!item.statut.is_default || item.note?.trim()) return
+    const theme = item.mesure.categorie.theme
     const journalPayload = {
       kind: 'STATUS' as const,
-      text: `${label} · Mesure retirée · ${theme.label} › ${item.mesure_ref.label}`,
+      text: `${label} · Mesure retirée · ${theme.label} › ${item.mesure.label}`,
       icon: 'X',
       theme_color: theme.color,
       theme: theme.id,
@@ -906,18 +979,17 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
             <Label className="mb-1.5 block">Origine</Label>
             <RadioGrid options={ORIGINE_OPTIONS} value={origine} onChange={setOrigine} cols={2} />
           </div>
-          <div>
-            <Label className="mb-1.5 block">Ressources (type)</Label>
-            {ressources.length === 0
-              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
-              : <MultiGrid options={ressources} value={ressourcesType} onChange={setRessourcesType} cols={2} />
-            }
-          </div>
           <Button size="sm" icon={<Save size={14} />} onClick={handleSaveIdentite} disabled={saving}>
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </Button>
         </div>
       </CollapsibleBlock>
+
+      <SituationEvolution
+        initiale={initiale}
+        finale={finale}
+        situationsFamiliales={situationsFamiliales}
+      />
 
       <CollapsibleBlock
         title="Situation initiale"
@@ -930,6 +1002,13 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
             {logements.length === 0
               ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
               : <MultiGrid options={logements} value={initLogementIds} onChange={setInitLogementIds} cols={2} />
+            }
+          </div>
+          <div>
+            <Label className="mb-1.5 block">Ressources (type)</Label>
+            {ressources.length === 0
+              ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
+              : <MultiGrid options={ressources} value={initRessourceIds} onChange={setInitRessourceIds} cols={2} />
             }
           </div>
           <div>
@@ -980,7 +1059,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
             <Label className="mb-1.5 block">Logement de sortie</Label>
             {logements.length === 0
               ? <p className="text-[12px] text-(--color-text-muted)">Chargement…</p>
-              : <RadioGrid options={logements} value={finLogement} onChange={v => { setFinLogement(v); setFinDirty(true) }} cols={2} />
+              : <MultiGrid options={logements} value={finLogementIds} onChange={v => { setFinLogementIds(v); setFinDirty(true) }} cols={2} />
             }
           </div>
           <div>
@@ -990,6 +1069,27 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
               : <MultiGrid options={ressources} value={finRessourceIds} onChange={v => { setFinRessourceIds(v); setFinDirty(true) }} cols={2} />
             }
           </div>
+          {situationFinaleThemes.map(theme => (
+            <div key={theme.id}>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: theme.color ?? 'var(--color-text-faint)' }} />
+                <Label className="m-0">{theme.label}</Label>
+              </div>
+              <div className="space-y-2.5">
+                {theme.categories.map(cat => (
+                  <div key={cat.id}>
+                    <div className="text-[11px] font-semibold text-(--color-text-muted) mb-1">{cat.label}</div>
+                    <MultiGrid
+                      options={cat.mesures}
+                      value={finMesureIds}
+                      onChange={v => { setFinMesureIds(v); setFinDirty(true) }}
+                      cols={2}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
           <div>
             <Label className="mb-1.5 block">Bilan de clôture</Label>
             <Textarea value={finNotes} onChange={e => { setFinNotes(e.target.value); setFinDirty(true) }} placeholder="Synthèse du parcours, suite…" rows={2} />
@@ -1016,6 +1116,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
       {popoverMesureId && popoverItems.length > 0 && (
         <MesurePopover
           items={popoverItems}
+          statuts={statuts}
           personLabel={label}
           onClose={() => setPopoverMesureId(null)}
           onUpdate={handleUpdate}
@@ -1247,10 +1348,11 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
     types_maraude: [{ id: 'JEUNES_MARAUDE_MIXTE', label: 'Jeunes maraude mixte' }], notes: null,
     personnes: [{
       person_id: 'p1', sexe: 'H', tranche_age_id: 'AGE_25_36', origine: 'HORS_UE',
-      ressources: [{ ressource: { id: 'RSA_SOCLE', label: 'RSA socle' } }], notes_accompagnement: null,
+      notes_accompagnement: null,
       person: { id: 'p1', alias: 'Marco', first_name: null, last_name: null },
-      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: [{ id: 'PERPIGNAN', label: 'Perpignan' }], notes: null },
-      situation_finale: null,
+      situations: [
+        { moment: 'INITIALE', logements: [], ressources: [{ id: 'RSA_SOCLE', label: 'RSA socle' }], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: [{ id: 'PERPIGNAN', label: 'Perpignan' }], mesures: [], notes: null },
+      ],
     }],
   },
   'mock-2': {
@@ -1260,17 +1362,19 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
     personnes: [
       {
         person_id: 'p2', sexe: 'F', tranche_age_id: 'AGE_37_45', origine: 'HORS_UE',
-        ressources: [{ ressource: { id: 'RSA_SOCLE', label: 'RSA socle' } }], notes_accompagnement: 'Très impliquée dans le suivi.',
+        notes_accompagnement: 'Très impliquée dans le suivi.',
         person: { id: 'p2', alias: null, first_name: 'Fatima', last_name: 'B.' },
-        situation_initiale: { logements: [], situation_familiale_id: 'COUPLE_AVEC_ENFANT', zones_stationnement: [{ id: 'PIA', label: 'Pia' }], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
-        situation_finale: null,
+        situations: [
+          { moment: 'INITIALE', logements: [], ressources: [{ id: 'RSA_SOCLE', label: 'RSA socle' }], situation_familiale_id: 'COUPLE_AVEC_ENFANT', zones_stationnement: [{ id: 'PIA', label: 'Pia' }], mesures: [], notes: 'Caravane vétuste sur terrain privé toléré à Pia.' },
+        ],
       },
       {
         person_id: 'p3', sexe: 'H', tranche_age_id: 'AGE_37_45', origine: 'HORS_UE',
-        ressources: [], notes_accompagnement: 'En recherche active d\'emploi.',
+        notes_accompagnement: 'En recherche active d\'emploi.',
         person: { id: 'p3', alias: null, first_name: 'Karim', last_name: 'B.' },
-        situation_initiale: { logements: [], situation_familiale_id: null, zones_stationnement: [{ id: 'PIA', label: 'Pia' }], notes: null },
-        situation_finale: null,
+        situations: [
+          { moment: 'INITIALE', logements: [], ressources: [], situation_familiale_id: null, zones_stationnement: [{ id: 'PIA', label: 'Pia' }], mesures: [], notes: null },
+        ],
       },
     ],
   },
@@ -1279,12 +1383,22 @@ const MOCK_SUIVIS: Record<string, SuiviComplet> = {
     types_maraude: [{ id: 'EMR', label: 'EMR' }], notes: null,
     personnes: [{
       person_id: 'p4', sexe: 'H', tranche_age_id: 'AGE_46_59', origine: 'NATIONALITE_FRANCAISE',
-      ressources: [{ ressource: { id: 'POLE_EMPLOI', label: 'Pôle Emploi' } }], notes_accompagnement: null,
+      notes_accompagnement: null,
       person: { id: 'p4', alias: 'Luc', first_name: null, last_name: null },
-      situation_initiale: { logements: [], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: [{ id: 'PERPIGNAN', label: 'Perpignan' }], notes: null },
-      situation_finale: { ressources: [], situation_finale_logement_id: 'LOGEMENT_PRIVE', notes: null },
+      situations: [
+        { moment: 'INITIALE', logements: [], ressources: [{ id: 'POLE_EMPLOI', label: 'Pôle Emploi' }], situation_familiale_id: 'PERSONNE_SEULE', zones_stationnement: [{ id: 'PERPIGNAN', label: 'Perpignan' }], mesures: [], notes: null },
+        { moment: 'FINALE', logements: [{ id: 'LOGEMENT_PRIVE', label: 'Logement privé' }], ressources: [], situation_familiale_id: null, zones_stationnement: [], mesures: [], notes: null },
+      ],
     }],
   },
+}
+
+const MOCK_STATUTS: Record<string, StatutRef> = {
+  EN_COURS:  { id: 'EN_COURS',  label: 'En cours',  color: '#D97706', sort_order: 0, is_default: false, is_terminal: false },
+  ENGAGEE:   { id: 'ENGAGEE',   label: 'Engagée',   color: '#4F46E5', sort_order: 1, is_default: true,  is_terminal: false },
+  TERMINEE:  { id: 'TERMINEE',  label: 'Terminée',  color: '#059669', sort_order: 2, is_default: false, is_terminal: true },
+  ECHEC:     { id: 'ECHEC',     label: 'Échec',     color: '#DC2626', sort_order: 3, is_default: false, is_terminal: false },
+  SUSPENDUE: { id: 'SUSPENDUE', label: 'Suspendue', color: '#6B7280', sort_order: 4, is_default: false, is_terminal: false },
 }
 
 function mockMesureRef(themeId: string, themeLabel: string, themeColor: string, categorieLabel: string, mesureLabel: string) {
@@ -1296,11 +1410,11 @@ function mockMesureRef(themeId: string, themeLabel: string, themeColor: string, 
 
 const MOCK_ACCOMPAGNEMENTS: Record<string, AccompagnementItem[]> = {
   'mock-2': [
-    { id: 'a1', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-sante-cpam', mesure_ref: mockMesureRef('mock-sante', 'Santé', '#DC2626', 'Accès aux droits', 'CPAM'), statut: 'EN_COURS', note: 'CMU déposée le 12/02. En attente de confirmation.', created_at: '2025-01-20T10:00:00.000Z', updated_at: '2025-02-12T09:30:00.000Z' },
-    { id: 'a2', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-sante-ame', mesure_ref: mockMesureRef('mock-sante', 'Santé', '#DC2626', 'Accès aux droits', 'AME'), statut: 'TERMINEE', note: 'AME obtenue pour les 3 enfants.', created_at: '2025-01-20T10:05:00.000Z', updated_at: '2025-02-28T14:00:00.000Z' },
-    { id: 'a3', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-logement-siao', mesure_ref: mockMesureRef('mock-logement', 'Logement · ASLL', '#7C3AED', 'ASLL — Projet', 'SIAO'), statut: 'EN_COURS', note: 'Demande SIAO déposée le 05/02.', created_at: '2025-02-05T09:00:00.000Z', updated_at: '2025-02-10T10:00:00.000Z' },
-    { id: 'a4', suivi_id: 'mock-2', person_id: 'p3', mesure_id: 'mock-insertion-mlj', mesure_ref: mockMesureRef('mock-insertion', 'Insertion', '#4F46E5', 'Orientation', 'MLJ'), statut: 'EN_COURS', note: 'Accompagnement vers formation soudure.', created_at: '2025-01-22T14:00:00.000Z', updated_at: '2025-03-01T09:00:00.000Z' },
-    { id: 'a5', suivi_id: 'mock-2', person_id: 'p3', mesure_id: 'mock-mediation-prefecture', mesure_ref: mockMesureRef('mock-mediation', 'Médiation', '#D97706', 'Tiers concerné', 'Préfecture'), statut: 'EN_COURS', note: 'Dossier déposé le 15/02. Audition prévue avril.', created_at: '2025-02-15T11:00:00.000Z', updated_at: '2025-02-15T11:00:00.000Z' },
+    { id: 'a1', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-sante-cpam', mesure: mockMesureRef('mock-sante', 'Santé', '#DC2626', 'Accès aux droits', 'CPAM'), statut: MOCK_STATUTS.EN_COURS, note: 'CMU déposée le 12/02. En attente de confirmation.', created_at: '2025-01-20T10:00:00.000Z', updated_at: '2025-02-12T09:30:00.000Z' },
+    { id: 'a2', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-sante-ame', mesure: mockMesureRef('mock-sante', 'Santé', '#DC2626', 'Accès aux droits', 'AME'), statut: MOCK_STATUTS.TERMINEE, note: 'AME obtenue pour les 3 enfants.', created_at: '2025-01-20T10:05:00.000Z', updated_at: '2025-02-28T14:00:00.000Z' },
+    { id: 'a3', suivi_id: 'mock-2', person_id: 'p2', mesure_id: 'mock-logement-siao', mesure: mockMesureRef('mock-logement', 'Logement · ASLL', '#7C3AED', 'ASLL — Projet', 'SIAO'), statut: MOCK_STATUTS.EN_COURS, note: 'Demande SIAO déposée le 05/02.', created_at: '2025-02-05T09:00:00.000Z', updated_at: '2025-02-10T10:00:00.000Z' },
+    { id: 'a4', suivi_id: 'mock-2', person_id: 'p3', mesure_id: 'mock-insertion-mlj', mesure: mockMesureRef('mock-insertion', 'Insertion', '#4F46E5', 'Orientation', 'MLJ'), statut: MOCK_STATUTS.EN_COURS, note: 'Accompagnement vers formation soudure.', created_at: '2025-01-22T14:00:00.000Z', updated_at: '2025-03-01T09:00:00.000Z' },
+    { id: 'a5', suivi_id: 'mock-2', person_id: 'p3', mesure_id: 'mock-mediation-prefecture', mesure: mockMesureRef('mock-mediation', 'Médiation', '#D97706', 'Tiers concerné', 'Préfecture'), statut: MOCK_STATUTS.EN_COURS, note: 'Dossier déposé le 15/02. Audition prévue avril.', created_at: '2025-02-15T11:00:00.000Z', updated_at: '2025-02-15T11:00:00.000Z' },
   ],
 }
 
@@ -1348,6 +1462,8 @@ export default function SuiviDetailPage() {
   const situationsFamiliales = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/situations-familiales')
   const typesMaraude = useReferentiel<ReferentielItem>(isMock ? null : '/api/referentiels/types-maraude')
   const themes = useReferentiel<ThemeRef>(isMock ? null : '/api/referentiels/mesures')
+  const fetchedStatuts = useReferentiel<StatutRef>(isMock ? null : '/api/referentiels/mesure-statuts')
+  const statuts = isMock ? Object.values(MOCK_STATUTS) : fetchedStatuts
 
   const fetchAccompagnements = useCallback(async (suiviData: SuiviComplet) => {
     if (suiviData.id.startsWith('mock-')) {
@@ -1567,6 +1683,7 @@ export default function SuiviDetailPage() {
                 trancheAges={trancheAges}
                 situationsFamiliales={situationsFamiliales}
                 themes={themes}
+                statuts={statuts}
                 accompagnements={accompagnements}
                 onAccompagnementAdd={item => setAccompagnements(prev => [...prev, item])}
                 onAccompagnementUpdate={(itemId, data) => setAccompagnements(prev => prev.map(a => a.id === itemId ? { ...a, ...data } : a))}

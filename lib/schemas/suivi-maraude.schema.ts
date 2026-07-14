@@ -2,18 +2,6 @@ import { z } from 'zod'
 import {
   Sexe,
   Origine,
-  AccesDroits,
-  AccesSoins,
-  PreventionSante,
-  AsllProjet,
-  AsllAcces,
-  AsllMaintien,
-  MediationTiers,
-  MediationFinalite,
-  MesureBudget,
-  InsertionOrientation,
-  InsertionAide,
-  AccompagnementStatut,
   JournalKind,
 } from '@prisma/client'
 
@@ -40,31 +28,15 @@ export const UpdateSuiviMaraudeSchema = z.object({
   notes: z.string().optional(),
 })
 
-// ── Situation par personne dans le suivi ─────────────────
+// ── Situation par personne dans le suivi (snapshot unifié) ─
+// Même schéma aux deux moments (INITIALE/FINALE) ; le moment vient de la route.
 
-export const UpdatePersonneSituationInitialeSchema = z.object({
+export const UpdatePersonneSituationSchema = z.object({
   logement_ids: z.array(z.string().uuid()).optional(),
+  ressource_ids: z.array(z.string().uuid()).optional(),
   situation_familiale_id: z.string().uuid().nullable().optional(),
   zones_stationnement: z.array(z.string().uuid()).optional(),
-  notes: z.string().nullable().optional(),
-})
-
-export const UpdatePersonneSituationFinaleSchema = z.object({
-  ressource_ids: z.array(z.string().uuid()).optional(),
-  sante_acces_droits: z.array(z.nativeEnum(AccesDroits)).optional(),
-  sante_acces_soins: z.array(z.nativeEnum(AccesSoins)).optional(),
-  sante_prevention: z.array(z.nativeEnum(PreventionSante)).optional(),
-  mesure_enfance_placement: z.boolean().optional(),
-  mesure_enfance_educative: z.boolean().optional(),
-  logement_asll_projet: z.array(z.nativeEnum(AsllProjet)).optional(),
-  logement_asll_acces: z.array(z.nativeEnum(AsllAcces)).optional(),
-  logement_asll_maintien: z.array(z.nativeEnum(AsllMaintien)).optional(),
-  mediation_tiers: z.array(z.nativeEnum(MediationTiers)).optional(),
-  mediation_finalite: z.array(z.nativeEnum(MediationFinalite)).optional(),
-  budget_mesures: z.array(z.nativeEnum(MesureBudget)).optional(),
-  insertion_orientation: z.array(z.nativeEnum(InsertionOrientation)).optional(),
-  insertion_aides: z.array(z.nativeEnum(InsertionAide)).optional(),
-  situation_finale_logement_id: z.string().uuid().nullable().optional(),
+  mesure_ids: z.array(z.string().uuid()).optional(),
   notes: z.string().nullable().optional(),
 })
 
@@ -74,7 +46,6 @@ export const UpdateSuiviPersonneSchema = z.object({
   sexe: z.nativeEnum(Sexe).nullable().optional(),
   tranche_age_id: z.string().uuid().nullable().optional(),
   origine: z.nativeEnum(Origine).nullable().optional(),
-  ressource_ids: z.array(z.string().uuid()).optional(),
 })
 
 // ── Journal de bord ───────────────────────────────────────
@@ -91,12 +62,12 @@ export const CreateJournalEntrySchema = z.object({
 
 export const CreateAccompagnementSchema = z.object({
   mesure_id: z.string().uuid(),
-  statut: z.nativeEnum(AccompagnementStatut).optional(),
+  statut_id: z.string().uuid().optional(),
   note: z.string().nullable().optional(),
 })
 
 export const UpdateAccompagnementSchema = z.object({
-  statut: z.nativeEnum(AccompagnementStatut).optional(),
+  statut_id: z.string().uuid().optional(),
   note: z.string().nullable().optional(),
 })
 
@@ -104,8 +75,7 @@ export const UpdateAccompagnementSchema = z.object({
 
 export type CreateSuiviMaraudeInput = z.infer<typeof CreateSuiviMaraudeSchema>
 export type UpdateSuiviMaraudeInput = z.infer<typeof UpdateSuiviMaraudeSchema>
-export type UpdatePersonneSituationInitialeInput = z.infer<typeof UpdatePersonneSituationInitialeSchema>
-export type UpdatePersonneSituationFinaleInput = z.infer<typeof UpdatePersonneSituationFinaleSchema>
+export type UpdatePersonneSituationInput = z.infer<typeof UpdatePersonneSituationSchema>
 export type UpdateSuiviPersonneInput = z.infer<typeof UpdateSuiviPersonneSchema>
 export type CreateJournalEntryInput = z.infer<typeof CreateJournalEntrySchema>
 export type CreateAccompagnementInput = z.infer<typeof CreateAccompagnementSchema>

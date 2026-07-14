@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t)})()` }} />
       </head>
-      <body className="h-full flex flex-col bg-(--color-bg)">
+      <body className="h-full flex flex-col bg-(--color-bg)" suppressHydrationWarning>
         {children}
       </body>
     </html>

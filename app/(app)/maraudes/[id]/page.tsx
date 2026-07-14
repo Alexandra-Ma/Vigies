@@ -22,8 +22,7 @@ type ZoneItem = { id: string; label: string }
 type RencontreItem = {
   id: string
   zone: ZoneItem | null
-  services_provided: string[]
-  needs_identified: string[]
+  prestations: { id: string; label: string }[]
   observations: string | null
   personnes: RencontrePersonneItem[]
 }
@@ -77,7 +76,7 @@ function durationLabel(start: string | null, end: string | null): string | null 
 
 // ── EditForm ─────────────────────────────────────────────────────────────────
 
-type EditState = { services_provided: string[]; observations: string; zone_id: string }
+type EditState = { prestation_ids: string[]; observations: string; zone_id: string }
 type PrestationOption = { id: string; label: string }
 
 function EditForm({
@@ -89,7 +88,7 @@ function EditForm({
   onSave: (data: Partial<EditState>) => Promise<void>
   onCancel: () => void
 }) {
-  const [services, setServices] = useState<string[]>(rencontre.services_provided)
+  const [prestationIds, setPrestationIds] = useState<string[]>(rencontre.prestations.map(p => p.id))
   const [observations, setObservations] = useState(rencontre.observations ?? '')
   const [zone, setZone] = useState<ZoneItem | null>(rencontre.zone)
   const [saving, setSaving] = useState(false)
@@ -102,13 +101,13 @@ function EditForm({
       .catch(() => setPrestations([]))
   }, [])
 
-  const toggleService = (s: string) =>
-    setServices(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s])
+  const toggleService = (id: string) =>
+    setPrestationIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
 
   const handleSave = async () => {
     setSaving(true)
     await onSave({
-      services_provided: services,
+      prestation_ids: prestationIds,
       observations: observations || undefined,
       zone_id: zone?.id || undefined,
     })
@@ -121,11 +120,11 @@ function EditForm({
         <p className="text-[12px] text-(--color-text-muted) font-semibold mb-2">Services fournis</p>
         <div className="flex flex-wrap gap-2">
           {prestations.map(p => {
-            const on = services.includes(p.label)
+            const on = prestationIds.includes(p.id)
             return (
               <button
                 key={p.id}
-                onClick={() => toggleService(p.label)}
+                onClick={() => toggleService(p.id)}
                 className="px-3 py-1.5 rounded-xl border text-[13px] font-semibold transition-colors cursor-pointer"
                 style={{
                   borderColor: on ? 'var(--color-primary)' : 'var(--color-border)',
@@ -275,11 +274,11 @@ function RencontreCard({
         </div>
       </CardHeader>
 
-      {(rencontre.services_provided.length > 0 || rencontre.observations) && !editing && (
+      {(rencontre.prestations.length > 0 || rencontre.observations) && !editing && (
         <CardContent>
-          {rencontre.services_provided.length > 0 && (
+          {rencontre.prestations.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {rencontre.services_provided.map(s => <Badge key={s}>{s}</Badge>)}
+              {rencontre.prestations.map(p => <Badge key={p.id}>{p.label}</Badge>)}
             </div>
           )}
           {rencontre.observations && (

@@ -1,7 +1,7 @@
 'use client'
 import { ReferentielListPage, type SimpleRefItem } from '@/components/admin/ReferentielListPage'
 
-type SituationFamiliale = SimpleRefItem & { _count: { situations_initiales: number } }
+type SituationFamiliale = SimpleRefItem & { _count: { situations: number } }
 
 export default function SituationsFamilialesPage() {
   return (
@@ -10,7 +10,7 @@ export default function SituationsFamilialesPage() {
       description="Liste des situations familiales proposées à la saisie de la situation initiale d'un suivi."
       apiBase="/api/situations-familiales"
       quickCreatePlaceholder="ex. Couple avec enfant"
-      usageCount={item => item._count.situations_initiales}
+      usageCount={item => item._count.situations}
       usageNoun={n => `${n} suivi${n !== 1 ? 's' : ''} associé${n !== 1 ? 's' : ''}`}
       deleteBlockedBody={(item, n) => (
         <>Cette situation familiale est utilisée par <b>{n}</b> suivi{n > 1 ? 's' : ''}. Archivez-la plutôt que de la supprimer.</>

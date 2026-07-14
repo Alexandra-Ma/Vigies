@@ -95,8 +95,7 @@ export type {
   SocialAction,
   SuiviMaraude,
   SuiviMaraudePersonne,
-  SuiviPersonneSituationInitiale,
-  SuiviPersonneSituationFinale,
+  SuiviPersonneSituation,
   SuiviJournalEntry,
   SuiviPersonneAccompagnement,
   // Référentiels nouveaux
@@ -113,25 +112,11 @@ export type {
   MesureStatut,
   PrestationCategorie,
   Prestation,
-  PersonneSituation,
   AuditLog,
   // Enums existants
-  ActionType,
   Sexe,
   Origine,
-  AccesDroits,
-  AccesSoins,
-  PreventionSante,
-  AsllProjet,
-  AsllAcces,
-  AsllMaintien,
-  MediationTiers,
-  MediationFinalite,
-  MesureBudget,
-  InsertionOrientation,
-  InsertionAide,
-  AccompagnementTheme,
-  AccompagnementStatut,
+  SituationMoment,
   JournalKind,
   // Enum nouveau
   AuditAction,
@@ -146,13 +131,14 @@ import type {
   RencontrePersonne,
   SuiviMaraude,
   SuiviMaraudePersonne,
-  SuiviPersonneSituationInitiale,
-  SuiviPersonneSituationFinale,
+  SuiviPersonneSituation,
   Logement,
   RessourceFinanciere,
+  Zone,
+  SituationFamiliale,
+  Mesure,
   MesureTheme,
   MesureCategorie,
-  Mesure,
 } from '@prisma/client'
 
 export type RencontreWithPersonnes = Rencontre & {
@@ -165,18 +151,17 @@ export type MaraudeWithRencontres = Maraude & {
 
 export type CenterVisitWithPerson = CenterVisit & { person: Person }
 
-export type SuiviPersonneSituationInitialeComplet = SuiviPersonneSituationInitiale & {
+export type SuiviPersonneSituationComplet = SuiviPersonneSituation & {
   logements: Logement[]
-}
-
-export type SuiviPersonneSituationFinaleComplet = SuiviPersonneSituationFinale & {
   ressources: RessourceFinanciere[]
+  zones_stationnement: Zone[]
+  situation_familiale: SituationFamiliale | null
+  mesures: Mesure[]
 }
 
 export type SuiviMaraudePersonneComplet = SuiviMaraudePersonne & {
   person: Person
-  situation_initiale: SuiviPersonneSituationInitialeComplet | null
-  situation_finale: SuiviPersonneSituationFinaleComplet | null
+  situations: SuiviPersonneSituationComplet[]
 }
 
 export type SuiviMaraudeComplet = SuiviMaraude & {

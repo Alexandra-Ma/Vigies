@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
 import type { CreateSituationFamilialeInput, UpdateSituationFamilialeInput } from '@/lib/schemas/situation-familiale.schema'
 
-const withCount = { _count: { select: { situations_initiales: true } } }
+const withCount = { _count: { select: { situations: true } } }
 
 export async function listSituationsFamiliales() {
   return prisma.situationFamiliale.findMany({
@@ -28,8 +28,8 @@ export async function updateSituationFamiliale(id: string, data: UpdateSituation
 
 export async function deleteSituationFamiliale(id: string) {
   const situationFamiliale = await getSituationFamilialeById(id)
-  if (situationFamiliale._count.situations_initiales > 0) {
-    throw new AppError(409, `Impossible de supprimer : ${situationFamiliale._count.situations_initiales} suivi(s) sont associés à cette situation familiale`)
+  if (situationFamiliale._count.situations > 0) {
+    throw new AppError(409, `Impossible de supprimer : ${situationFamiliale._count.situations} suivi(s) sont associés à cette situation familiale`)
   }
   await prisma.situationFamiliale.delete({ where: { id } })
 }

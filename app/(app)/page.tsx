@@ -33,7 +33,7 @@ export default async function HomePage() {
 
   const [centerVisits, maraudes] = await Promise.all([
     prisma.centerVisit.findMany({
-      include: { persons: { include: { person: true } } },
+      include: { persons: { include: { person: true } }, prestations: { select: { label: true } } },
       orderBy: { visit_date: 'desc' },
       where: { visit_date: { gte: weekStart } },
     }),
@@ -51,7 +51,7 @@ export default async function HomePage() {
 
   const venuesAujourdhui = todayVisits.length
   const personnesUniques = new Set(todayVisits.flatMap(v => v.persons.map(p => p.person_id))).size
-  const premiersAccueils = todayVisits.filter(v => v.items_delivered.includes('Premier accueil')).length
+  const premiersAccueils = todayVisits.filter(v => v.prestations.some(p => p.label === 'Premier accueil')).length
 
   const recentVisits = todayVisits.slice(0, 5)
 
@@ -160,7 +160,7 @@ export default async function HomePage() {
                     )}
                   </div>
                   <div className="flex gap-1.5 flex-wrap mt-1">
-                    {v.items_delivered.map(m => <Badge key={m}>{m}</Badge>)}
+                    {v.prestations.map(p => <Badge key={p.label}>{p.label}</Badge>)}
                   </div>
                 </div>
                 <span

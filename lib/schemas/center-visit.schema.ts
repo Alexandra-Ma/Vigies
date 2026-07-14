@@ -6,9 +6,7 @@ export const CreateCenterVisitSchema = z
     person_ids:      z.array(z.string().uuid()).optional().default([]),
     new_persons:     z.array(CreatePersonSchema).optional().default([]),
     visit_date:      z.string().datetime({ offset: true }).optional(),
-    request_object:  z.string().min(1, "L'objet de la demande est requis"),
-    action_taken:    z.string().optional(),
-    items_delivered: z.array(z.string()).default([]),
+    prestation_ids:  z.array(z.string().uuid()).default([]),
     staff_member:    z.string().min(1, 'Le nom du membre du staff est requis'),
     notes:           z.string().optional(),
   })
@@ -18,12 +16,10 @@ export const CreateCenterVisitSchema = z
   )
 
 export const UpdateCenterVisitSchema = z.object({
-  visit_date:      z.string().datetime({ offset: true }).optional(),
-  request_object:  z.string().min(1).optional(),
-  action_taken:    z.string().optional(),
-  items_delivered: z.array(z.string()).optional(),
-  staff_member:    z.string().min(1).optional(),
-  notes:           z.string().optional(),
+  visit_date:     z.string().datetime({ offset: true }).optional(),
+  prestation_ids: z.array(z.string().uuid()).optional(),
+  staff_member:   z.string().min(1).optional(),
+  notes:          z.string().optional(),
 })
 
 export type CreateCenterVisitInput = z.infer<typeof CreateCenterVisitSchema>

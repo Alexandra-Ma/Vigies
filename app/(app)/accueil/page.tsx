@@ -31,7 +31,7 @@ type RawVisit = {
   id: number
   visit_date: string
   persons: { person: ApiPerson }[]
-  items_delivered: string[]
+  prestations: { id: string; label: string }[]
   staff_member: string
   notes: string | null
 }
@@ -39,7 +39,7 @@ type RawVisit = {
 type MaraudeItem = {
   id: string
   date: string
-  zone: string | null
+  zone: { id: string; label: string } | null
   _count: { rencontres: number; suivis: number }
 }
 
@@ -294,7 +294,7 @@ export default function AccueilPage() {
           id: v.id,
           heure: new Date(v.visit_date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
           personnes: v.persons.map(p => ({ id: p.person.id, label: personLabel(p.person) })),
-          motif: v.items_delivered,
+          motif: v.prestations.map(p => p.label),
           notes: v.notes,
           agent: v.staff_member,
         })))
@@ -358,8 +358,7 @@ export default function AccueilPage() {
       const body = {
         person_ids,
         new_persons,
-        request_object: motifLabels[0] ?? 'Accueil',
-        items_delivered: motifLabels,
+        prestation_ids: motif,
         staff_member: 'LM',
         notes: notes || undefined,
         visit_date: new Date().toISOString(),
@@ -651,7 +650,7 @@ export default function AccueilPage() {
                 </p>
                 {lastMaraude.zone && (
                   <p className="flex items-center gap-1.5 text-[13px] text-(--color-text-muted)">
-                    <MapPin size={13} className="shrink-0" />{lastMaraude.zone}
+                    <MapPin size={13} className="shrink-0" />{lastMaraude.zone.label}
                   </p>
                 )}
                 <div className="flex items-center gap-4 pt-1">

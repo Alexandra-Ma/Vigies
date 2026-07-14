@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     if (!withUsage) return NextResponse.json(prestations)
 
     const usage = await PrestationService.getUsageCounts()
-    return NextResponse.json(prestations.map(p => ({ ...p, uses: usage[p.label] ?? 0 })))
+    return NextResponse.json(prestations.map(p => ({ ...p, uses: usage[p.id] ?? 0 })))
   } catch (err) {
     return handleError(err)
   }

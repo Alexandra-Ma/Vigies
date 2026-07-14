@@ -19,7 +19,7 @@ export async function getMaraudeById(id: string) {
     include: {
       zone: true,
       rencontres: {
-        include: { personnes: { include: { person: true } }, zone: true },
+        include: { personnes: { include: { person: true } }, zone: true, prestations: { select: { id: true, label: true } } },
         orderBy: { created_at: 'asc' },
       },
       suivis: {

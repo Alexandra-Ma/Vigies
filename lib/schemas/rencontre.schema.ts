@@ -7,9 +7,7 @@ export const CreateRencontreSchema = z
     person_ids: z.array(z.string().uuid()).default([]),
     new_persons: z.array(CreatePersonSchema).optional(),
     zone_id: z.string().uuid().optional(),
-    needs_identified: z.array(z.string()).default([]),
-    services_provided: z.array(z.string()).default([]),
-    referrals: z.string().optional(),
+    prestation_ids: z.array(z.string().uuid()).default([]),
     observations: z.string().optional(),
   })
   .refine(
@@ -19,9 +17,7 @@ export const CreateRencontreSchema = z
 
 export const UpdateRencontreSchema = z.object({
   zone_id: z.string().uuid().optional(),
-  needs_identified: z.array(z.string()).optional(),
-  services_provided: z.array(z.string()).optional(),
-  referrals: z.string().optional(),
+  prestation_ids: z.array(z.string().uuid()).optional(),
   observations: z.string().optional(),
 })
 

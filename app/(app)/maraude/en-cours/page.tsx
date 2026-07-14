@@ -153,11 +153,7 @@ function InteractionSheet({
       setMesureType(initialValues.mesureType ?? '')
       setSituationFamiliale(initialValues.situationFamiliale ?? '')
       setNoteSuivi(initialValues.noteSuivi ?? '')
-      setPresta(
-        initialValues.presta
-          .map(label => prestations.find(p => p.label === label)?.id)
-          .filter(Boolean) as string[]
-      )
+      setPresta(initialValues.presta)
       setNotes(initialValues.notes ?? '')
       setZone(initialValues.zone ?? null)
       setStep('personnes')
@@ -242,7 +238,7 @@ function InteractionSheet({
       mesureType: mesureType || undefined,
       situationFamiliale: situationFamiliale || undefined,
       noteSuivi: noteSuivi || undefined,
-      presta: presta.map(id => prestations.find(p => p.id === id)?.label ?? id),
+      presta,
       notes,
       time,
       zone,
@@ -640,7 +636,7 @@ async function saveEncounters(maraudeId: string, encounters: Encounter[]): Promi
         maraude_id: maraudeId,
         person_ids,
         new_persons,
-        services_provided: enc.presta,
+        prestation_ids: enc.presta,
         observations: enc.notes || undefined,
         zone_id: enc.zone?.id || undefined,
       }),
@@ -657,6 +653,7 @@ export default function MaraudeEnCoursPage() {
   const [maraudeInfo, setMaraudeInfo] = useState<{ id: string; zone: string; agents: string[] } | null>(null)
   const [terminating, setTerminating] = useState(false)
   const typesMaraude = useReferentiel<ReferentielItem>('/api/referentiels/types-maraude')
+  const prestationsRef = useReferentiel<{ id: string; label: string }>('/api/prestations?context=maraude&active=true')
 
   useEffect(() => {
     try {
@@ -805,7 +802,7 @@ export default function MaraudeEnCoursPage() {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-3">
-                {e.presta.map(p => <Badge key={p}>{p}</Badge>)}
+                {e.presta.map(id => <Badge key={id}>{prestationsRef.find(p => p.id === id)?.label ?? id}</Badge>)}
               </div>
               {e.notes && (
                 <p className="mt-2.5 text-[13px] text-(--color-text-muted) italic pl-2.5 border-l-2 border-(--color-border)">

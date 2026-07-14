@@ -6,6 +6,7 @@ const rencontreInclude = {
   personnes: { include: { person: true } },
   maraude: { include: { zone: true } },
   zone: true,
+  prestations: { include: { categorie: true } },
 } as const
 
 export async function createRencontre(data: CreateRencontreInput) {
@@ -22,10 +23,8 @@ export async function createRencontre(data: CreateRencontreInput) {
       data: {
         maraude_id: data.maraude_id,
         zone_id: data.zone_id,
-        needs_identified: data.needs_identified ?? [],
-        services_provided: data.services_provided ?? [],
-        referrals: data.referrals,
         observations: data.observations,
+        prestations: { connect: (data.prestation_ids ?? []).map((id) => ({ id })) },
         personnes: { create: allPersonIds.map((id) => ({ person_id: id })) },
       },
       include: rencontreInclude,
@@ -44,9 +43,13 @@ export async function getRencontreById(id: string) {
 
 export async function updateRencontre(id: string, data: UpdateRencontreInput) {
   await getRencontreById(id)
+  const { prestation_ids, ...rest } = data
   return prisma.rencontre.update({
     where: { id },
-    data,
+    data: {
+      ...rest,
+      ...(prestation_ids !== undefined && { prestations: { set: prestation_ids.map((id) => ({ id })) } }),
+    },
     include: rencontreInclude,
   })
 }

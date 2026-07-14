@@ -109,12 +109,18 @@ const ZONES = [
 // Statuts de mesure
 // ──────────────────────────────────────────────────────────
 
-const MESURE_STATUTS = [
-  'Engagée',
-  'En cours',
-  'Terminée',
-  'Échec',
-  'Suspendue',
+const MESURE_STATUTS: {
+  label: string
+  color: string
+  sort_order: number
+  is_default: boolean
+  is_terminal: boolean
+}[] = [
+  { label: 'En cours',  color: '#D97706', sort_order: 0, is_default: false, is_terminal: false },
+  { label: 'Engagée',   color: '#4F46E5', sort_order: 1, is_default: true,  is_terminal: false },
+  { label: 'Terminée',  color: '#059669', sort_order: 2, is_default: false, is_terminal: true },
+  { label: 'Échec',     color: '#DC2626', sort_order: 3, is_default: false, is_terminal: false },
+  { label: 'Suspendue', color: '#6B7280', sort_order: 4, is_default: false, is_terminal: false },
 ]
 
 // ──────────────────────────────────────────────────────────
@@ -325,14 +331,12 @@ async function main() {
   await seedSimple(prisma.typeMaraude, TYPES_MARAUDE, 'Types de maraude')
 
   // Statuts de mesure (unique sur label → upsert)
-  let statutsCreated = 0
-  for (const label of MESURE_STATUTS) {
-    const result = await prisma.mesureStatut.upsert({
+  for (const { label, ...fields } of MESURE_STATUTS) {
+    await prisma.mesureStatut.upsert({
       where: { label },
-      update: {},
-      create: { label },
+      update: fields,
+      create: { label, ...fields },
     })
-    if (result) statutsCreated++
   }
   console.log(`  ✓ Statuts de mesure : ${MESURE_STATUTS.length} traité(s)`)
 
@@ -352,9 +356,16 @@ async function main() {
       })
       if (!categorieRecord) {
         categorieRecord = await prisma.mesureCategorie.create({
-          data: { label: categorie.label, theme_id: themeRecord.id },
+          // Toutes les catégories seed correspondent aux anciens enums de
+          // situation finale → flaguées pour la checklist de clôture.
+          data: { label: categorie.label, theme_id: themeRecord.id, situation_finale: true },
         })
         catsCreated++
+      } else if (!categorieRecord.situation_finale) {
+        categorieRecord = await prisma.mesureCategorie.update({
+          where: { id: categorieRecord.id },
+          data: { situation_finale: true },
+        })
       }
 
       for (const mesureLabel of categorie.mesures) {

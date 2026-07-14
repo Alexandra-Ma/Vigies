@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState, useEffect, useMemo } from 'react'
-import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList, Map, Home, Users2, Wallet, MapPin } from 'lucide-react'
+import { Users, Settings, Heart, Filter, FileText, LayoutDashboard, Menu, X, HeartHandshake, ClipboardList, ListChecks, Map, Home, Users2, Wallet, MapPin } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LucideIcon } from 'lucide-react'
 
@@ -15,6 +15,7 @@ function buildRail(
   catCount: number | null,
   accompagnementCount: number | null,
   mesureCount: number | null,
+  mesureStatutCount: number | null,
   typeMaraudeCount: number | null,
   trancheAgeCount: number | null,
   situationFamilialeCount: number | null,
@@ -43,6 +44,7 @@ function buildRail(
       items: [
         { href: '/admin/accompagnement', label: 'Accompagnement', icon: HeartHandshake,  count: accompagnementCount },
         { href: '/admin/mesures',        label: 'Mesures',        icon: ClipboardList,   count: mesureCount },
+        { href: '/admin/mesure-statuts', label: 'Statuts de mesure', icon: ListChecks,   count: mesureStatutCount },
         { href: '/admin/types-maraude',  label: 'Types de maraude', icon: Map,           count: typeMaraudeCount },
       ],
     },
@@ -78,6 +80,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [catCount, setCatCount] = useState<number | null>(null)
   const [accompagnementCount, setAccompagnementCount] = useState<number | null>(null)
   const [mesureCount, setMesureCount] = useState<number | null>(null)
+  const [mesureStatutCount, setMesureStatutCount] = useState<number | null>(null)
   const [typeMaraudeCount, setTypeMaraudeCount] = useState<number | null>(null)
   const [trancheAgeCount, setTrancheAgeCount] = useState<number | null>(null)
   const [situationFamilialeCount, setSituationFamilialeCount] = useState<number | null>(null)
@@ -91,6 +94,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     fetch('/api/prestation-categories').then(r => r.json()).then(c => setCatCount(c.length)).catch(() => setCatCount(0))
     fetch('/api/mesure-themes').then(r => r.json()).then(t => setAccompagnementCount(t.length)).catch(() => setAccompagnementCount(0))
     fetch('/api/mesures').then(r => r.json()).then(m => setMesureCount(m.length)).catch(() => setMesureCount(0))
+    fetch('/api/mesure-statuts').then(r => r.json()).then(s => setMesureStatutCount(s.length)).catch(() => setMesureStatutCount(0))
     fetch('/api/types-maraude').then(r => r.json()).then(t => setTypeMaraudeCount(t.length)).catch(() => setTypeMaraudeCount(0))
     fetch('/api/tranches-age').then(r => r.json()).then(t => setTrancheAgeCount(t.length)).catch(() => setTrancheAgeCount(0))
     fetch('/api/situations-familiales').then(r => r.json()).then(s => setSituationFamilialeCount(s.length)).catch(() => setSituationFamilialeCount(0))
@@ -101,10 +105,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const RAIL = useMemo(
     () => buildRail(
-      userCount, prestaCount, catCount, accompagnementCount, mesureCount,
+      userCount, prestaCount, catCount, accompagnementCount, mesureCount, mesureStatutCount,
       typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount,
     ),
-    [userCount, prestaCount, catCount, accompagnementCount, mesureCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount],
+    [userCount, prestaCount, catCount, accompagnementCount, mesureCount, mesureStatutCount, typeMaraudeCount, trancheAgeCount, situationFamilialeCount, logementCount, ressourceFinanciereCount, zoneCount],
   )
   const currentItem = RAIL.flatMap(g => g.items).find(item => item.href === pathname)
 
