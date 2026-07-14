@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { AuditAction, Prisma } from '@prisma/client'
+import { getCurrentUser } from '@/lib/auth/dal'
 
 export type AuditChange = {
   field: string
@@ -19,14 +20,24 @@ export async function logAudit(
   changes: AuditChange[] | null,
   ctx?: AuditContext,
 ): Promise<void> {
+  // À défaut de ctx explicite, on attribue à l'utilisateur authentifié de la requête.
+  let utilisateurId = ctx?.utilisateurId ?? null
+  let utilisateurNom = ctx?.utilisateurNom ?? null
+  if (!ctx) {
+    const session = await getCurrentUser().catch(() => null)
+    if (session) {
+      utilisateurId = session.user.id
+      utilisateurNom = `${session.user.prenom} ${session.user.nom}`
+    }
+  }
   await prisma.auditLog.create({
     data: {
       entity_type: entityType,
       entity_id: entityId,
       action,
       changes: changes ? (changes as unknown as Prisma.InputJsonValue) : undefined,
-      utilisateur_id: ctx?.utilisateurId ?? null,
-      utilisateur_nom: ctx?.utilisateurNom ?? null,
+      utilisateur_id: utilisateurId,
+      utilisateur_nom: utilisateurNom,
     },
   })
 }

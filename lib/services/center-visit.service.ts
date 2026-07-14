@@ -1,13 +1,16 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
+import { getCurrentUser } from '@/lib/auth/dal'
 import type { CreateCenterVisitInput, UpdateCenterVisitInput } from '@/lib/schemas/center-visit.schema'
 
 const PERSON_INCLUDE = {
   persons: { include: { person: true } },
   prestations: { include: { categorie: true } },
+  utilisateur: { select: { id: true, prenom: true, nom: true } },
 } as const
 
 export async function createCenterVisit(data: CreateCenterVisitInput) {
+  const session = await getCurrentUser().catch(() => null)
   return prisma.$transaction(async (tx) => {
     const createdIds = await Promise.all(
       (data.new_persons ?? []).map(p => tx.person.create({ data: p }).then(r => r.id)),
@@ -17,10 +20,10 @@ export async function createCenterVisit(data: CreateCenterVisitInput) {
 
     return tx.centerVisit.create({
       data: {
-        visit_date:   data.visit_date ? new Date(data.visit_date) : undefined,
-        staff_member: data.staff_member,
-        notes:        data.notes,
-        prestations:  { connect: (data.prestation_ids ?? []).map(id => ({ id })) },
+        visit_date:     data.visit_date ? new Date(data.visit_date) : undefined,
+        utilisateur_id: session?.user.id ?? null,
+        notes:          data.notes,
+        prestations:    { connect: (data.prestation_ids ?? []).map(id => ({ id })) },
         persons: { create: allPersonIds.map(id => ({ person_id: id })) },
       },
       include: PERSON_INCLUDE,

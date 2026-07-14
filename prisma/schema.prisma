@@ -82,6 +82,7 @@ model Utilisateur {
   audit_logs      AuditLog[]
   sessions        Session[]
   invitations     Invitation[]
+  center_visits   CenterVisit[]
 
   @@index([role_id])
 }
@@ -409,7 +410,6 @@ model SuiviJournalEntry {
   icon           String?
   theme_color    String?
   person_label   String?
-  agent          String      @default("?")
   utilisateur_id String?
   created_at     DateTime    @default(now())
 
@@ -455,16 +455,19 @@ model Maraude {
 }
 
 model CenterVisit {
-  id           Int      @id @default(autoincrement())
-  visit_date   DateTime @default(now())
-  staff_member String
-  notes        String?
-  created_at   DateTime @default(now())
-  updated_at   DateTime @updatedAt
+  id             Int      @id @default(autoincrement())
+  visit_date     DateTime @default(now())
+  utilisateur_id String?
+  notes          String?
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
 
+  utilisateur    Utilisateur?        @relation(fields: [utilisateur_id], references: [id], onDelete: SetNull)
   persons        CenterVisitPerson[]
   social_actions SocialAction[]
   prestations    Prestation[]        @relation("PrestationCenterVisit")
+
+  @@index([utilisateur_id])
 }
 
 model CenterVisitPerson {

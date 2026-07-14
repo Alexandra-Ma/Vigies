@@ -141,7 +141,6 @@ export default function AjoutVenuePage() {
           person_ids,
           new_persons,
           prestation_ids: motif,
-          staff_member: 'LM',
           notes: notes || undefined,
           visit_date: new Date().toISOString(),
         }),

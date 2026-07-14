@@ -33,7 +33,7 @@ export default async function HomePage() {
 
   const [centerVisits, maraudes] = await Promise.all([
     prisma.centerVisit.findMany({
-      include: { persons: { include: { person: true } }, prestations: { select: { label: true } } },
+      include: { persons: { include: { person: true } }, prestations: { select: { label: true } }, utilisateur: { select: { prenom: true, nom: true } } },
       orderBy: { visit_date: 'desc' },
       where: { visit_date: { gte: weekStart } },
     }),
@@ -170,7 +170,7 @@ export default async function HomePage() {
                     color: 'var(--color-primary)',
                   }}
                 >
-                  {v.staff_member.slice(0, 2).toUpperCase()}
+                  {v.utilisateur ? `${v.utilisateur.prenom[0] ?? ''}${v.utilisateur.nom[0] ?? ''}`.toUpperCase() : '—'}
                 </span>
               </div>
             ))

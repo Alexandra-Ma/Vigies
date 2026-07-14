@@ -123,7 +123,7 @@ type JournalEntry = {
   theme_color: string | null
   theme: string | null
   person_label: string | null
-  agent: string
+  utilisateur: { prenom: string; nom: string } | null
   created_at: string
 }
 
@@ -723,7 +723,7 @@ function PersonneOnglet({ p, suiviId, isMock, logements, ressources, trancheAges
   onAccompagnementAdd: (item: AccompagnementItem) => void
   onAccompagnementUpdate: (id: string, data: Partial<AccompagnementItem>) => void
   onAccompagnementRemove: (id: string) => void
-  onJournalAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => void
+  onJournalAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'utilisateur'>) => void
 }) {
   // Snapshots dérivés du tableau situations
   const initiale = p.situations.find(s => s.moment === 'INITIALE') ?? null
@@ -1134,7 +1134,7 @@ function JournalBord({ entries, suiviId, themes, onAdd }: {
   entries: JournalEntry[]
   suiviId: string
   themes: ThemeRef[]
-  onAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => void
+  onAdd: (entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'utilisateur'>) => void
 }) {
   const [kindFilter, setKindFilter] = useState<'all' | JournalKind>('all')
   const [themeFilters, setThemeFilters] = useState<Set<string>>(new Set())
@@ -1252,7 +1252,7 @@ function JournalBord({ entries, suiviId, themes, onAdd }: {
                     <span className="text-[11px] text-(--color-text-muted) font-mono tabular-nums">
                       {new Date(e.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                     </span>
-                    <span className="px-1 py-px rounded text-[10px] font-bold bg-(--color-surface-alt) text-(--color-text-muted)">{e.agent}</span>
+                    <span className="px-1 py-px rounded text-[10px] font-bold bg-(--color-surface-alt) text-(--color-text-muted)">{e.utilisateur ? `${e.utilisateur.prenom} ${e.utilisateur.nom[0] ?? ''}.` : 'Moi'}</span>
                   </div>
                   <p className="text-[12px] text-(--color-text) leading-relaxed whitespace-pre-line">{e.text}</p>
                 </div>
@@ -1420,10 +1420,10 @@ const MOCK_ACCOMPAGNEMENTS: Record<string, AccompagnementItem[]> = {
 
 const MOCK_JOURNAL: Record<string, JournalEntry[]> = {
   'mock-2': [
-    { id: 'j1', suivi_id: 'mock-2', kind: 'CREATION', text: 'Ouverture du dossier · Famille B. · Maraude mixte Pia', icon: 'FileText', theme_color: null, theme: null, person_label: null, agent: 'S. Martin', created_at: '2025-01-15T09:00:00.000Z' },
-    { id: 'j2', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · CPAM', icon: 'FileText', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-01-20T10:00:00.000Z' },
-    { id: 'j3', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → Terminée · Santé › AME\nAME obtenue pour les 3 enfants.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', agent: 'S. Martin', created_at: '2025-02-28T14:00:00.000Z' },
-    { id: 'j4', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Insertion › MLJ\nAccompagnement vers formation soudure.', icon: 'Check', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', agent: 'S. Martin', created_at: '2025-03-01T09:00:00.000Z' },
+    { id: 'j1', suivi_id: 'mock-2', kind: 'CREATION', text: 'Ouverture du dossier · Famille B. · Maraude mixte Pia', icon: 'FileText', theme_color: null, theme: null, person_label: null, utilisateur: { prenom: 'Sophie', nom: 'Martin' }, created_at: '2025-01-15T09:00:00.000Z' },
+    { id: 'j2', suivi_id: 'mock-2', kind: 'MESURE', text: 'Fatima B. · Mesure engagée · Santé › Accès aux droits · CPAM', icon: 'FileText', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', utilisateur: { prenom: 'Sophie', nom: 'Martin' }, created_at: '2025-01-20T10:00:00.000Z' },
+    { id: 'j3', suivi_id: 'mock-2', kind: 'STATUS', text: 'Fatima B. · Statut → Terminée · Santé › AME\nAME obtenue pour les 3 enfants.', icon: 'Check', theme_color: '#DC2626', theme: 'SANTE', person_label: 'Fatima B.', utilisateur: { prenom: 'Sophie', nom: 'Martin' }, created_at: '2025-02-28T14:00:00.000Z' },
+    { id: 'j4', suivi_id: 'mock-2', kind: 'STATUS', text: 'Karim B. · Statut → En cours · Insertion › MLJ\nAccompagnement vers formation soudure.', icon: 'Check', theme_color: '#4F46E5', theme: 'INSERTION', person_label: 'Karim B.', utilisateur: { prenom: 'Sophie', nom: 'Martin' }, created_at: '2025-03-01T09:00:00.000Z' },
   ],
 }
 
@@ -1536,11 +1536,11 @@ export default function SuiviDetailPage() {
     } finally { setSavingMesures(false) }
   }
 
-  const handleJournalAdd = useCallback((entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'agent'>) => {
+  const handleJournalAdd = useCallback((entry: Omit<JournalEntry, 'id' | 'suivi_id' | 'created_at' | 'utilisateur'>) => {
     const newEntry: JournalEntry = {
       id: 'local-' + Math.random(),
       suivi_id: id,
-      agent: '?',
+      utilisateur: null,
       created_at: new Date().toISOString(),
       ...entry,
     }

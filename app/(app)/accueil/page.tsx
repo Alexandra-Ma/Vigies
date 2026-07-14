@@ -32,7 +32,7 @@ type RawVisit = {
   visit_date: string
   persons: { person: ApiPerson }[]
   prestations: { id: string; label: string }[]
-  staff_member: string
+  utilisateur: { prenom: string; nom: string } | null
   notes: string | null
 }
 
@@ -263,7 +263,6 @@ export default function AccueilPage() {
   const [rawVisits, setRawVisits] = useState<RawVisit[]>([])
   const [maraudes, setMaraudes] = useState<MaraudeItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'all' | 'LM' | 'YB'>('all')
   const [order, setOrder] = useState<'desc' | 'asc'>('desc')
 
   const [query, setQuery] = useState('')
@@ -296,7 +295,7 @@ export default function AccueilPage() {
           personnes: v.persons.map(p => ({ id: p.person.id, label: personLabel(p.person) })),
           motif: v.prestations.map(p => p.label),
           notes: v.notes,
-          agent: v.staff_member,
+          agent: v.utilisateur ? `${v.utilisateur.prenom} ${v.utilisateur.nom[0] ?? ''}.` : 'Moi',
         })))
       })
       .catch(() => setVenues([]))
@@ -334,8 +333,7 @@ export default function AccueilPage() {
   const stats = useMemo(() => computeStats(venues), [venues])
   const weekStats = useMemo(() => computeWeekStats(rawVisits, maraudes), [rawVisits, maraudes])
   const lastMaraude = maraudes[0] ?? null
-  const filtered = venues.filter(v => filter === 'all' || v.agent === filter)
-  const ordered = order === 'desc' ? [...filtered].reverse() : filtered
+  const ordered = order === 'desc' ? [...venues].reverse() : venues
 
   const hasPersons = selectedPersons.length > 0 || query.trim().length > 0
   const canSubmit = hasPersons && motif.length > 0
@@ -359,7 +357,6 @@ export default function AccueilPage() {
         person_ids,
         new_persons,
         prestation_ids: motif,
-        staff_member: 'LM',
         notes: notes || undefined,
         visit_date: new Date().toISOString(),
       }
@@ -381,7 +378,7 @@ export default function AccueilPage() {
         })),
         motif: motifLabels,
         notes: notes || null,
-        agent: 'LM',
+        agent: 'Moi',
         isFresh: true,
       }
       setVenues(v => [...v, newV])
@@ -486,25 +483,9 @@ export default function AccueilPage() {
         <div className="md:flex-1 md:min-w-0 bg-(--color-surface) rounded-xl border border-(--color-border) overflow-hidden">
           <div className="h-12 px-4 md:px-5 flex items-center gap-2 md:gap-3 border-b border-(--color-border) overflow-x-auto">
             <span className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide shrink-0">
-              {filtered.length} venues
+              {venues.length} venues
             </span>
             <div className="flex-1" />
-            <span className="text-xs text-(--color-text-muted) shrink-0 hidden md:inline">Agent :</span>
-            <div className="flex bg-(--color-surface-alt) rounded-lg p-0.5 shrink-0">
-              {(['all', 'LM', 'YB'] as const).map(k => (
-                <button
-                  key={k}
-                  onClick={() => setFilter(k)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                    filter === k
-                      ? 'bg-(--color-surface) text-(--color-text) shadow-sm'
-                      : 'text-(--color-text-muted) hover:text-(--color-text)'
-                  }`}
-                >
-                  {k === 'all' ? 'Tous' : k === 'LM' ? 'Léna' : 'Yann'}
-                </button>
-              ))}
-            </div>
             <button
               onClick={() => setOrder(o => o === 'desc' ? 'asc' : 'desc')}
               className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-(--color-border) bg-(--color-surface) text-xs font-semibold text-(--color-text) hover:bg-(--color-surface-alt) transition-colors cursor-pointer"
@@ -549,8 +530,8 @@ export default function AccueilPage() {
                     <div
                       className="ml-auto w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
                       style={{
-                        background: v.agent === 'LM' ? 'var(--color-primary-soft)' : 'var(--color-success-soft)',
-                        color: v.agent === 'LM' ? 'var(--color-primary)' : 'var(--color-success)',
+                        background: 'var(--color-primary-soft)',
+                        color: 'var(--color-primary)',
                       }}
                     >
                       {v.agent}
@@ -615,8 +596,8 @@ export default function AccueilPage() {
                 <div
                   className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold"
                   style={{
-                    background: v.agent === 'LM' ? 'var(--color-primary-soft)' : 'var(--color-success-soft)',
-                    color: v.agent === 'LM' ? 'var(--color-primary)' : 'var(--color-success)',
+                    background: 'var(--color-primary-soft)',
+                    color: 'var(--color-primary)',
                   }}
                 >
                   {v.agent}
