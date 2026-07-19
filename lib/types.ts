@@ -2,6 +2,11 @@
 
 export type TypeInteraction = 'maraude' | 'centre'
 
+export interface ReferentielItem {
+  id: string
+  label: string
+}
+
 export interface Personne {
   id: string
   alias: string
@@ -20,7 +25,7 @@ export interface PersonneRencontree {
   tempId: string
   alias: string
   sexe: string
-  trancheAge: { id: string; label: string } | null
+  trancheAge: ReferentielItem | null
   origine: string
   isNew: boolean
   existingId?: string
@@ -97,6 +102,7 @@ export type {
   SuiviMaraudePersonne,
   SuiviPersonneSituation,
   SuiviJournalEntry,
+  SuiviRencontreEvent,
   SuiviPersonneAccompagnement,
   // Référentiels nouveaux
   Utilisateur,

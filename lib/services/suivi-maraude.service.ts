@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
-import type { SituationMoment } from '@prisma/client'
+import { getCurrentUser } from '@/lib/auth/dal'
+import { addJournalEntry } from '@/lib/services/suivi-journal.service'
+import { Prisma, type SituationMoment } from '@prisma/client'
 import type {
   CreateSuiviMaraudeInput,
   UpdateSuiviMaraudeInput,
@@ -8,6 +10,8 @@ import type {
   UpdateSuiviPersonneInput,
   CreateAccompagnementInput,
   UpdateAccompagnementInput,
+  AddRencontreEventInput,
+  ProcessRencontreSuiviInput,
 } from '@/lib/schemas/suivi-maraude.schema'
 
 const situationInclude = {
@@ -48,7 +52,7 @@ export async function createSuivi(data: CreateSuiviMaraudeInput) {
     throw new AppError(409, `Ces personnes ont déjà un suivi actif : ${noms}`)
   }
 
-  return prisma.suiviMaraude.create({
+  const suivi = await prisma.suiviMaraude.create({
     data: {
       ...(data.maraude_id ? { maraude: { connect: { id: data.maraude_id } } } : {}),
       ...(data.rencontre_id ? { rencontre: { connect: { id: data.rencontre_id } } } : {}),
@@ -72,6 +76,186 @@ export async function createSuivi(data: CreateSuiviMaraudeInput) {
     },
     include: suiviInclude,
   })
+
+  // Enregistre la rencontre d'ouverture comme premier évènement (stats uniformes).
+  await addRencontreEvent(
+    suivi.id,
+    {
+      maraude_id: data.maraude_id,
+      rencontre_id: data.rencontre_id,
+      prestation_ids: data.prestation_ids ?? [],
+      observations: data.notes,
+    },
+    { isOrigin: true },
+  )
+
+  return suivi
+}
+
+// ── Évènements de rencontre rattachés à un suivi ──────────
+
+const rencontreEventInclude = {
+  prestations: { select: { id: true, label: true } },
+  maraude: { select: { id: true, date: true } },
+} satisfies Prisma.SuiviRencontreEventInclude
+
+export async function listRencontreEvents(suiviId: string) {
+  return prisma.suiviRencontreEvent.findMany({
+    where: { suivi_id: suiviId },
+    orderBy: { created_at: 'asc' },
+    include: rencontreEventInclude,
+  })
+}
+
+export type ActiveSuiviRef = { suivi_id: string; maraude_id: string | null; date_debut: Date }
+
+// Mappe chaque person_id vers son suivi actif (date_sortie null), le plus récent si plusieurs.
+export async function findActiveSuivisForPersons(
+  personIds: string[],
+): Promise<Map<string, ActiveSuiviRef>> {
+  const map = new Map<string, ActiveSuiviRef>()
+  if (personIds.length === 0) return map
+
+  const links = await prisma.suiviMaraudePersonne.findMany({
+    where: { person_id: { in: personIds }, suivi: { date_sortie: null } },
+    select: {
+      person_id: true,
+      suivi: { select: { id: true, maraude_id: true, date_debut: true } },
+    },
+    orderBy: { suivi: { date_debut: 'desc' } },
+  })
+
+  for (const l of links) {
+    if (!map.has(l.person_id)) {
+      map.set(l.person_id, {
+        suivi_id: l.suivi.id,
+        maraude_id: l.suivi.maraude_id,
+        date_debut: l.suivi.date_debut,
+      })
+    }
+  }
+  return map
+}
+
+function buildRencontreText(event: {
+  maraude: { date: Date } | null
+  prestations: { label: string }[]
+}): string {
+  const date = (event.maraude?.date ?? new Date()).toLocaleDateString('fr-FR', {
+    day: '2-digit', month: 'long', year: 'numeric',
+  })
+  const parts = [`Nouvelle rencontre · ${date}`]
+  if (event.prestations.length > 0) {
+    parts.push(event.prestations.map((p) => p.label).join(', '))
+  }
+  return parts.join(' · ')
+}
+
+// person_id -> libellé lisible (alias, sinon prénom + nom).
+async function buildPersonLabels(personIds: string[]): Promise<Map<string, string>> {
+  const persons = await prisma.person.findMany({
+    where: { id: { in: personIds } },
+    select: { id: true, alias: true, first_name: true, last_name: true },
+  })
+  const map = new Map<string, string>()
+  for (const p of persons) {
+    const label = p.alias || [p.first_name, p.last_name].filter(Boolean).join(' ') || 'Inconnu·e'
+    map.set(p.id, label)
+  }
+  return map
+}
+
+// Ajoute un évènement structuré à un suivi. Idempotent : un doublon (même rencontre)
+// renvoie l'évènement existant plutôt que d'échouer.
+export async function addRencontreEvent(
+  suiviId: string,
+  data: AddRencontreEventInput,
+  opts?: { isOrigin?: boolean; personLabel?: string },
+) {
+  const session = await getCurrentUser().catch(() => null)
+  try {
+    const event = await prisma.suiviRencontreEvent.create({
+      data: {
+        suivi_id: suiviId,
+        maraude_id: data.maraude_id ?? null,
+        rencontre_id: data.rencontre_id ?? null,
+        observations: data.observations ?? null,
+        is_origin: opts?.isOrigin ?? false,
+        utilisateur_id: session?.user.id ?? null,
+        prestations: { connect: (data.prestation_ids ?? []).map((id) => ({ id })) },
+      },
+      include: rencontreEventInclude,
+    })
+
+    // L'ouverture est déjà tracée par le suivi lui-même : pas d'entrée journal.
+    if (!opts?.isOrigin) {
+      await addJournalEntry(suiviId, {
+        kind: 'RENCONTRE',
+        text: buildRencontreText(event),
+        icon: 'MapPin',
+        person_label: opts?.personLabel ?? null,
+      })
+    }
+    return event
+  } catch (e) {
+    if (
+      e instanceof Prisma.PrismaClientKnownRequestError &&
+      e.code === 'P2002' &&
+      data.rencontre_id
+    ) {
+      return prisma.suiviRencontreEvent.findUnique({
+        where: { suivi_id_rencontre_id: { suivi_id: suiviId, rencontre_id: data.rencontre_id } },
+        include: rencontreEventInclude,
+      })
+    }
+    throw e
+  }
+}
+
+// « Traiter séparément » : ajoute l'évènement aux suivis actifs des personnes concernées,
+// et crée un nouveau suivi pour les personnes sans suivi actif.
+export async function processRencontreSuivi(input: ProcessRencontreSuiviInput) {
+  const personIds = input.personnes.map((p) => p.person_id)
+  const active = await findActiveSuivisForPersons(personIds)
+  const labelOf = await buildPersonLabels(personIds)
+
+  const bySuivi = new Map<string, typeof input.personnes>()
+  const newcomers: typeof input.personnes = []
+  for (const p of input.personnes) {
+    const ref = active.get(p.person_id)
+    if (ref) bySuivi.set(ref.suivi_id, [...(bySuivi.get(ref.suivi_id) ?? []), p])
+    else newcomers.push(p)
+  }
+
+  const updated_suivi_ids: string[] = []
+  for (const [suiviId, persons] of bySuivi) {
+    await addRencontreEvent(
+      suiviId,
+      {
+        maraude_id: input.maraude_id,
+        rencontre_id: input.rencontre_id,
+        prestation_ids: input.prestation_ids,
+        observations: input.observations,
+      },
+      { personLabel: persons.map((p) => labelOf.get(p.person_id) ?? 'Inconnu·e').join(', ') },
+    )
+    updated_suivi_ids.push(suiviId)
+  }
+
+  let created_suivi_id: string | null = null
+  if (newcomers.length > 0) {
+    const suivi = await createSuivi({
+      maraude_id: input.maraude_id,
+      rencontre_id: input.rencontre_id,
+      date_debut: input.date_debut,
+      prestation_ids: input.prestation_ids,
+      notes: input.observations,
+      personnes: newcomers,
+    })
+    created_suivi_id = suivi.id
+  }
+
+  return { created_suivi_id, updated_suivi_ids }
 }
 
 export async function getSuivi(id: string) {

@@ -38,6 +38,7 @@ enum JournalKind {
   MESURE
   STATUS
   NOTE
+  RENCONTRE
 }
 
 // ──────────────────────────────────────────────────────────
@@ -77,12 +78,13 @@ model Utilisateur {
   created_at    DateTime          @default(now())
   updated_at    DateTime          @updatedAt
 
-  role            Role                 @relation(fields: [role_id], references: [id])
-  journal_entries SuiviJournalEntry[]
-  audit_logs      AuditLog[]
-  sessions        Session[]
-  invitations     Invitation[]
-  center_visits   CenterVisit[]
+  role             Role                  @relation(fields: [role_id], references: [id])
+  journal_entries  SuiviJournalEntry[]
+  rencontre_events SuiviRencontreEvent[]
+  audit_logs       AuditLog[]
+  sessions         Session[]
+  invitations      Invitation[]
+  center_visits    CenterVisit[]
 
   @@index([role_id])
 }
@@ -244,9 +246,9 @@ model Mesure {
   categorie_id String
   archived     Boolean @default(false)
 
-  categorie       MesureCategorie              @relation(fields: [categorie_id], references: [id])
+  categorie       MesureCategorie               @relation(fields: [categorie_id], references: [id])
   accompagnements SuiviPersonneAccompagnement[]
-  situations      SuiviPersonneSituation[]     @relation("MesureSituation")
+  situations      SuiviPersonneSituation[]      @relation("MesureSituation")
 }
 
 model MesureStatut {
@@ -290,9 +292,10 @@ model Prestation {
   created_at   DateTime             @default(now())
   updated_at   DateTime             @updatedAt
 
-  categorie     PrestationCategorie @relation(fields: [categorie_id], references: [id])
-  rencontres    Rencontre[]         @relation("PrestationRencontre")
-  center_visits CenterVisit[]       @relation("PrestationCenterVisit")
+  categorie              PrestationCategorie   @relation(fields: [categorie_id], references: [id])
+  rencontres             Rencontre[]           @relation("PrestationRencontre")
+  center_visits          CenterVisit[]         @relation("PrestationCenterVisit")
+  suivi_rencontre_events SuiviRencontreEvent[] @relation("PrestationSuiviRencontreEvent")
 
   @@index([categorie_id])
 }
@@ -356,11 +359,12 @@ model SuiviMaraude {
   created_at   DateTime  @default(now())
   updated_at   DateTime  @updatedAt
 
-  maraude       Maraude?               @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
-  rencontre     Rencontre?             @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
-  personnes     SuiviMaraudePersonne[]
-  journal       SuiviJournalEntry[]
-  types_maraude TypeMaraude[]          @relation("SuiviMaraudeTypeMaraude")
+  maraude          Maraude?               @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
+  rencontre        Rencontre?             @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
+  personnes        SuiviMaraudePersonne[]
+  journal          SuiviJournalEntry[]
+  rencontre_events SuiviRencontreEvent[]
+  types_maraude    TypeMaraude[]          @relation("SuiviMaraudeTypeMaraude")
 }
 
 model SuiviMaraudePersonne {
@@ -371,9 +375,9 @@ model SuiviMaraudePersonne {
   origine        Origine?
   created_at     DateTime @default(now())
 
-  suivi           SuiviMaraude                 @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
-  person          Person                       @relation(fields: [person_id], references: [id])
-  tranche_age     TrancheAge?                  @relation(fields: [tranche_age_id], references: [id], onDelete: SetNull)
+  suivi           SuiviMaraude                  @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+  person          Person                        @relation(fields: [person_id], references: [id])
+  tranche_age     TrancheAge?                   @relation(fields: [tranche_age_id], references: [id], onDelete: SetNull)
   accompagnements SuiviPersonneAccompagnement[]
   situations      SuiviPersonneSituation[]
 
@@ -417,6 +421,28 @@ model SuiviJournalEntry {
   utilisateur Utilisateur? @relation(fields: [utilisateur_id], references: [id], onDelete: SetNull)
 }
 
+model SuiviRencontreEvent {
+  id             String   @id @default(uuid())
+  suivi_id       String
+  maraude_id     String?
+  rencontre_id   String?
+  observations   String?
+  utilisateur_id String?
+  is_origin      Boolean  @default(false) // rencontre d'ouverture du suivi
+  created_at     DateTime @default(now())
+
+  suivi       SuiviMaraude @relation(fields: [suivi_id], references: [id], onDelete: Cascade)
+  maraude     Maraude?     @relation(fields: [maraude_id], references: [id], onDelete: SetNull)
+  rencontre   Rencontre?   @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)
+  utilisateur Utilisateur? @relation(fields: [utilisateur_id], references: [id], onDelete: SetNull)
+  prestations Prestation[] @relation("PrestationSuiviRencontreEvent")
+
+  @@unique([suivi_id, rencontre_id]) // idempotence : 1 event max par rencontre/suivi
+  @@index([suivi_id])
+  @@index([maraude_id])
+  @@index([rencontre_id])
+}
+
 model SuiviPersonneAccompagnement {
   id               String   @id @default(uuid())
   suivi_id         String
@@ -449,9 +475,10 @@ model Maraude {
   created_at    DateTime  @default(now())
   updated_at    DateTime  @updatedAt
 
-  zone       Zone?          @relation("ZoneMaraude", fields: [zone_id], references: [id], onDelete: SetNull)
-  rencontres Rencontre[]
-  suivis     SuiviMaraude[]
+  zone             Zone?                 @relation("ZoneMaraude", fields: [zone_id], references: [id], onDelete: SetNull)
+  rencontres       Rencontre[]
+  suivis           SuiviMaraude[]
+  rencontre_events SuiviRencontreEvent[]
 }
 
 model CenterVisit {
@@ -488,12 +515,13 @@ model Rencontre {
   created_at   DateTime @default(now())
   updated_at   DateTime @updatedAt
 
-  maraude        Maraude             @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
-  zone           Zone?               @relation("ZoneRencontre", fields: [zone_id], references: [id], onDelete: SetNull)
-  personnes      RencontrePersonne[]
-  social_actions SocialAction[]
-  suivis         SuiviMaraude[]
-  prestations    Prestation[]        @relation("PrestationRencontre")
+  maraude                Maraude               @relation(fields: [maraude_id], references: [id], onDelete: Cascade)
+  zone                   Zone?                 @relation("ZoneRencontre", fields: [zone_id], references: [id], onDelete: SetNull)
+  personnes              RencontrePersonne[]
+  social_actions         SocialAction[]
+  suivis                 SuiviMaraude[]
+  suivi_rencontre_events SuiviRencontreEvent[]
+  prestations            Prestation[]          @relation("PrestationRencontre")
 }
 
 model RencontrePersonne {
@@ -507,16 +535,16 @@ model RencontrePersonne {
 }
 
 model SocialAction {
-  id              String     @id @default(uuid())
+  id              String   @id @default(uuid())
   person_id       String
-  action_date     DateTime   @default(now())
+  action_date     DateTime @default(now())
   description     String
   outcome         String?
   next_step       String?
   rencontre_id    String?
   center_visit_id Int?
-  created_at      DateTime   @default(now())
-  updated_at      DateTime   @updatedAt
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
   person       Person       @relation(fields: [person_id], references: [id])
   rencontre    Rencontre?   @relation(fields: [rencontre_id], references: [id], onDelete: SetNull)

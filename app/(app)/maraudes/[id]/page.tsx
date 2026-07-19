@@ -1,15 +1,19 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ChevronLeft, Clock, Users, MapPin, Pencil, Check, X, FileText, Plus,
+  ChevronLeft, Clock, Users, MapPin, Pencil, Check, X, FileText, Plus, UserPlus, Square, Play, Loader,
 } from 'lucide-react'
 import { Card, CardHeader, CardContent } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/Button'
 import { Avatar } from '@/components/ui/Avatar'
 import { ZoneCombobox } from '@/components/ui/ZoneCombobox'
+import { useReferentiel } from '@/lib/hooks/useReferentiel'
+import type { Encounter, PersonneRencontree, ReferentielItem } from '@/lib/types'
+import { InteractionSheet, saveEncounters, buildRencontrePersonnes } from '@/components/maraude/InteractionSheet'
+import { AddPersonnesSheet } from '@/components/maraude/AddPersonnesSheet'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -44,6 +48,7 @@ type MaraudeDetail = {
   team_members: string[]
   rencontres: RencontreItem[]
   suivis: SuiviItem[]
+  active_suivis_by_person: Record<string, { suivi_id: string; maraude_id: string | null }>
 }
 
 // ── Utils ────────────────────────────────────────────────────────────────────
@@ -171,18 +176,21 @@ function RencontreCard({
   suivi,
   maraudeId,
   maraudeDate,
+  activeByPerson,
   onUpdated,
-  onSuiviCreated,
+  onProcessed,
 }: {
   rencontre: RencontreItem
   suivi: SuiviItem | undefined
   maraudeId: string
   maraudeDate: string
+  activeByPerson: Record<string, { suivi_id: string; maraude_id: string | null }>
   onUpdated: (r: RencontreItem) => void
-  onSuiviCreated: (s: SuiviItem) => void
+  onProcessed: () => void
 }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
+  const [addPersonOpen, setAddPersonOpen] = useState(false)
   const [creatingFollow, setCreatingFollow] = useState(false)
   const [followError, setFollowError] = useState<string | null>(null)
 
@@ -199,18 +207,42 @@ function RencontreCard({
     }
   }
 
-  const handleCreateSuivi = async () => {
+  const handleAddPersonnes = async (personnes: PersonneRencontree[]) => {
+    const res = await fetch(`/api/rencontres/${rencontre.id}/personnes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildRencontrePersonnes(personnes)),
+    })
+    if (res.ok) {
+      const updated: { personnes: RencontrePersonneItem[] } = await res.json()
+      onUpdated({ ...rencontre, personnes: updated.personnes })
+    }
+  }
+
+  // Répartition des personnes : celles ayant déjà un suivi actif vs les autres.
+  const perPerson = rencontre.personnes.map(rp => ({ rp, active: activeByPerson[rp.person_id] }))
+  const withSuivi = perPerson.filter(x => x.active)
+  const withoutSuivi = perPerson.filter(x => !x.active)
+  const distinctSuiviIds = [...new Set(withSuivi.map(x => x.active!.suivi_id))]
+  const isMixed = withSuivi.length > 0 && withoutSuivi.length > 0
+
+  const primaryLabel =
+    withSuivi.length === 0 ? 'Créer un suivi'
+      : withoutSuivi.length === 0 ? 'Ajouter au suivi en cours'
+        : 'Ajouter au suivi & créer'
+
+  const handleProcess = async () => {
     setCreatingFollow(true)
     setFollowError(null)
     try {
-      const res = await fetch('/api/suivis', {
+      const res = await fetch(`/api/rencontres/${rencontre.id}/suivi`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           maraude_id: maraudeId,
-          rencontre_id: rencontre.id,
           date_debut: new Date(maraudeDate).toISOString(),
-          notes: rencontre.observations || undefined,
+          observations: rencontre.observations || undefined,
+          prestation_ids: rencontre.prestations.map(p => p.id),
           personnes: rencontre.personnes.map(rp => ({
             person_id: rp.person_id,
             ...(rp.person.sexe === 'H' || rp.person.sexe === 'F' ? { sexe: rp.person.sexe } : {}),
@@ -219,16 +251,13 @@ function RencontreCard({
           })),
         }),
       })
-      if (res.status === 409) {
-        setFollowError('Une ou plusieurs personnes ont déjà un suivi actif.')
-        return
-      }
       if (!res.ok) throw new Error()
-      const s = await res.json()
-      onSuiviCreated(s)
-      router.push(`/suivis/${s.id}`)
+      const { created_suivi_id, updated_suivi_ids }: { created_suivi_id: string | null; updated_suivi_ids: string[] } = await res.json()
+      onProcessed()
+      const target = created_suivi_id ?? updated_suivi_ids[0]
+      if (target) router.push(`/suivis/${target}`)
     } catch {
-      setFollowError('Erreur lors de la création du suivi.')
+      setFollowError('Erreur lors du traitement de la rencontre.')
     } finally {
       setCreatingFollow(false)
     }
@@ -263,15 +292,49 @@ function RencontreCard({
               <Badge className="bg-(--color-success-soft) text-(--color-success)">Suivi lié</Badge>
             </Link>
           ) : (
-            <button
-              onClick={() => setEditing(e => !e)}
-              className="shrink-0 flex items-center gap-1 text-[12px] font-semibold text-(--color-primary) hover:opacity-80 transition-opacity cursor-pointer"
-            >
-              <Pencil size={12} />
-              {editing ? 'Fermer' : 'Modifier'}
-            </button>
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <button
+                onClick={handleProcess}
+                disabled={creatingFollow}
+                className="flex items-center gap-1 text-[12px] font-semibold text-(--color-success) hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-50"
+              >
+                <Plus size={12} strokeWidth={2.5} />
+                {creatingFollow ? 'Traitement…' : primaryLabel}
+              </button>
+              {distinctSuiviIds.map(id => (
+                <Link
+                  key={id}
+                  href={`/suivis/${id}`}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-(--color-primary) hover:opacity-80 transition-opacity no-underline"
+                >
+                  <FileText size={11} />Voir le suivi
+                </Link>
+              ))}
+              <button
+                onClick={() => setEditing(e => !e)}
+                className="flex items-center gap-1 text-[12px] font-semibold text-(--color-primary) hover:opacity-80 transition-opacity cursor-pointer"
+              >
+                <Pencil size={12} />
+                {editing ? 'Fermer' : 'Modifier'}
+              </button>
+              <button
+                onClick={() => setAddPersonOpen(true)}
+                className="flex items-center gap-1 text-[12px] font-semibold text-(--color-primary) hover:opacity-80 transition-opacity cursor-pointer"
+              >
+                <UserPlus size={12} />
+                Ajouter une personne
+              </button>
+            </div>
           )}
         </div>
+        {isMixed && (
+          <p className="text-[11px] text-(--color-text-muted) mt-2 text-right">
+            Ajout au suivi : {withSuivi.map(x => personLabel(x.rp.person)).join(', ')} · Nouveau suivi : {withoutSuivi.map(x => personLabel(x.rp.person)).join(', ')}
+          </p>
+        )}
+        {followError && (
+          <p className="text-[12px] text-(--color-danger) mt-2 text-right">{followError}</p>
+        )}
       </CardHeader>
 
       {(rencontre.prestations.length > 0 || rencontre.observations) && !editing && (
@@ -292,22 +355,10 @@ function RencontreCard({
       {editing && (
         <CardContent>
           <EditForm rencontre={rencontre} onSave={handleSave} onCancel={() => setEditing(false)} />
-          <div className="pt-3 border-t border-(--color-border) mt-3">
-            <Button
-              size="sm"
-              full
-              icon={<Plus size={14} />}
-              onClick={handleCreateSuivi}
-              disabled={creatingFollow}
-            >
-              {creatingFollow ? 'Création…' : 'Créer un suivi pour ce groupe'}
-            </Button>
-            {followError && (
-              <p className="text-[12px] text-(--color-danger) mt-2 text-center">{followError}</p>
-            )}
-          </div>
         </CardContent>
       )}
+
+      <AddPersonnesSheet open={addPersonOpen} onOpenChange={setAddPersonOpen} onSubmit={handleAddPersonnes} />
     </Card>
   )
 }
@@ -319,17 +370,24 @@ export default function MaraudeDetailPage({ params }: { params: Promise<{ id: st
   const [maraude, setMaraude] = useState<MaraudeDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [maraudeId, setMaraudeId] = useState<string>('')
+  const [toggling, setToggling] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const typesMaraude = useReferentiel<ReferentielItem>('/api/referentiels/types-maraude')
+
+  const load = useCallback((id: string) =>
+    fetch(`/api/maraudes/${id}`)
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => setMaraude(data))
+  , [])
 
   useEffect(() => {
     params.then(({ id }) => {
       setMaraudeId(id)
-      fetch(`/api/maraudes/${id}`)
-        .then(r => r.ok ? r.json() : Promise.reject())
-        .then(data => setMaraude(data))
+      load(id)
         .catch(() => router.push('/maraudes'))
         .finally(() => setLoading(false))
     })
-  }, [params, router])
+  }, [params, router, load])
 
   const handleRencontreUpdated = (updated: RencontreItem) => {
     setMaraude(m => m ? {
@@ -338,8 +396,30 @@ export default function MaraudeDetailPage({ params }: { params: Promise<{ id: st
     } : m)
   }
 
-  const handleSuiviCreated = (suivi: SuiviItem) => {
-    setMaraude(m => m ? { ...m, suivis: [...m.suivis, suivi] } : m)
+  const handleProcessed = () => {
+    if (maraudeId) load(maraudeId)
+  }
+
+  const handleToggleEnd = async () => {
+    if (!maraude || toggling) return
+    setToggling(true)
+    try {
+      const end_time = maraude.end_time ? null : new Date().toISOString()
+      const res = await fetch(`/api/maraudes/${maraudeId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ end_time }),
+      })
+      if (res.ok) await load(maraudeId)
+    } finally {
+      setToggling(false)
+    }
+  }
+
+  const handleAddEncounter = async (e: Omit<Encounter, 'id'>) => {
+    await saveEncounters(maraudeId, [{ ...e, id: 'new' }])
+    setSheetOpen(false)
+    await load(maraudeId)
   }
 
   if (loading) {
@@ -363,9 +443,23 @@ export default function MaraudeDetailPage({ params }: { params: Promise<{ id: st
 
       {/* Header */}
       <Card padding="md" className="mb-6">
-        <h1 className="text-[18px] sm:text-[20px] font-bold text-(--color-text) tracking-tight capitalize">
-          {formatDate(maraude.date)}
-        </h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-[18px] sm:text-[20px] font-bold text-(--color-text) tracking-tight capitalize">
+            {formatDate(maraude.date)}
+          </h1>
+          <Button
+            variant={maraude.end_time ? 'secondary' : 'danger'}
+            size="sm"
+            className="shrink-0"
+            disabled={toggling}
+            icon={toggling
+              ? <Loader size={13} className="animate-spin" />
+              : maraude.end_time ? <Play size={13} fill="currentColor" /> : <Square size={13} fill="currentColor" />}
+            onClick={handleToggleEnd}
+          >
+            {maraude.end_time ? 'Reprendre' : 'Terminer'}
+          </Button>
+        </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[13px] text-(--color-text-muted)">
           <span className="flex items-center gap-1.5">
             <Clock size={13} />
@@ -417,13 +511,30 @@ export default function MaraudeDetailPage({ params }: { params: Promise<{ id: st
                 suivi={suivi}
                 maraudeId={maraudeId}
                 maraudeDate={maraude.date}
+                activeByPerson={maraude.active_suivis_by_person}
                 onUpdated={handleRencontreUpdated}
-                onSuiviCreated={handleSuiviCreated}
+                onProcessed={handleProcessed}
               />
             )
           })}
         </div>
       )}
+
+      {/* FAB — ajouter une rencontre (disponible même sur une maraude terminée) */}
+      <button
+        onClick={() => setSheetOpen(true)}
+        aria-label="Ajouter une rencontre"
+        className="fixed right-5 bottom-6 w-16 h-16 rounded-full bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center shadow-[0_8px_24px_color-mix(in_srgb,var(--color-primary)_40%,transparent)] cursor-pointer z-10 hover:bg-(--color-primary-hover) transition-colors active:scale-95"
+      >
+        <Plus size={28} strokeWidth={2.5} />
+      </button>
+
+      <InteractionSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        onSubmit={handleAddEncounter}
+        typesMaraude={typesMaraude}
+      />
     </>
   )
 }

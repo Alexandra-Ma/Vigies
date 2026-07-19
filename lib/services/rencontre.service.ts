@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
-import type { CreateRencontreInput, UpdateRencontreInput } from '@/lib/schemas/rencontre.schema'
+import type { CreateRencontreInput, UpdateRencontreInput, AddRencontrePersonnesInput } from '@/lib/schemas/rencontre.schema'
 
 const rencontreInclude = {
   personnes: { include: { person: true } },
@@ -57,6 +57,24 @@ export async function updateRencontre(id: string, data: UpdateRencontreInput) {
 export async function deleteRencontre(id: string) {
   await getRencontreById(id)
   await prisma.rencontre.delete({ where: { id } })
+}
+
+export async function addPersonnesToRencontre(id: string, data: AddRencontrePersonnesInput) {
+  await getRencontreById(id)
+
+  return prisma.$transaction(async (tx) => {
+    const newPersonIds = await Promise.all(
+      (data.new_persons ?? []).map((p) => tx.person.create({ data: p }).then((r) => r.id)),
+    )
+    const allPersonIds = [...data.person_ids, ...newPersonIds]
+
+    await tx.rencontrePersonne.createMany({
+      data: allPersonIds.map((person_id) => ({ rencontre_id: id, person_id })),
+      skipDuplicates: true,
+    })
+
+    return tx.rencontre.findUniqueOrThrow({ where: { id }, include: rencontreInclude })
+  })
 }
 
 export async function getStatsByMonth(year?: number) {

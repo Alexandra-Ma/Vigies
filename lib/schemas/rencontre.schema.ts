@@ -21,5 +21,16 @@ export const UpdateRencontreSchema = z.object({
   observations: z.string().optional(),
 })
 
+export const AddRencontrePersonnesSchema = z
+  .object({
+    person_ids: z.array(z.string().uuid()).default([]),
+    new_persons: z.array(CreatePersonSchema).optional(),
+  })
+  .refine(
+    (d) => d.person_ids.length > 0 || (d.new_persons?.length ?? 0) > 0,
+    { message: 'Au moins une personne est requise' },
+  )
+
 export type CreateRencontreInput = z.infer<typeof CreateRencontreSchema>
 export type UpdateRencontreInput = z.infer<typeof UpdateRencontreSchema>
+export type AddRencontrePersonnesInput = z.infer<typeof AddRencontrePersonnesSchema>
