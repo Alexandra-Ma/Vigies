@@ -1,10 +1,7 @@
 import { z } from 'zod'
+import { PRESTATION_ICON_NAMES } from '@/lib/prestation-icons'
 
-export const PRESTATION_ICON_NAMES = [
-  'Coffee', 'Utensils', 'BedDouble', 'Shirt', 'Sparkles', 'Droplets',
-  'RefreshCw', 'Pill', 'Stethoscope', 'Heart', 'FileText', 'Mail',
-  'Phone', 'Compass', 'Home', 'UserPlus',
-] as const
+export { PRESTATION_ICON_NAMES }
 
 export const PrestationIconEnum = z.enum(PRESTATION_ICON_NAMES)
 export const PrestationContextEnum = z.enum(['maraude', 'centre'])

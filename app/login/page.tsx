@@ -5,6 +5,9 @@ import { MapPin } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/Button'
+import { InlineError } from '@/components/ui/InlineError'
+import { login } from '@/lib/api/auth'
+import { getErrorMessage } from '@/lib/api/http'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -18,18 +21,11 @@ export default function LoginPage() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => null)
-        setError(body?.error ?? 'Une erreur est survenue')
-        return
-      }
+      await login(email, password)
       router.push('/')
       router.refresh()
+    } catch (err) {
+      setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -72,9 +68,7 @@ export default function LoginPage() {
             />
           </div>
 
-          {error && (
-            <p className="text-[13px] text-(--color-danger)">{error}</p>
-          )}
+          <InlineError message={error} className="px-3 py-2 text-[13px]" />
 
           <Button type="submit" full disabled={loading}>
             {loading ? 'Connexion…' : 'Se connecter'}

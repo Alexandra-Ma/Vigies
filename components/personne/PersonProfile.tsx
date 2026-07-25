@@ -5,8 +5,14 @@ import { Pencil, Check, X } from 'lucide-react'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
-import { Separator } from '@/components/ui/separator'
-import { useReferentiel } from '@/lib/hooks/useReferentiel'
+import { ToggleChip } from '@/components/ui/ToggleChip'
+import { InlineError } from '@/components/ui/InlineError'
+import { personLabel } from '@/lib/person'
+import { SEXE_LABELS, ORIGINE_OPTIONS, ORIGINE_LABELS } from '@/lib/labels'
+import { updatePerson } from '@/lib/api/persons'
+import { getErrorMessage } from '@/lib/api/http'
+import type { Origine } from '@prisma/client'
+import type { UpdatePersonInput } from '@/lib/schemas/person.schema'
 
 export type PersonData = {
   id: string
@@ -21,6 +27,8 @@ export type PersonData = {
   origine: string | null
 }
 
+type Tranche = { id: string; label: string }
+
 type FormState = {
   alias: string
   first_name: string
@@ -33,22 +41,18 @@ type FormState = {
   origine: string
 }
 
-const SEXE_LABEL: Record<string, string> = { H: 'Homme', F: 'Femme' }
-
-const ORIGINE_OPTIONS = [
-  { value: 'NATIONALITE_FRANCAISE', label: 'Française' },
-  { value: 'UE', label: 'UE' },
-  { value: 'HORS_UE', label: 'Hors UE' },
-  { value: 'ORIGINE_DEPARTEMENT', label: 'Département' },
-  { value: 'AUTRE_DEPARTEMENT', label: 'Autre dépt.' },
-]
-
-const ORIGINE_LABEL: Record<string, string> = Object.fromEntries(ORIGINE_OPTIONS.map(o => [o.value, o.label]))
-
-function displayName(p: Pick<PersonData, 'alias' | 'first_name' | 'last_name'>): string {
-  if (p.alias) return p.alias
-  const parts = [p.first_name, p.last_name].filter(Boolean)
-  return parts.length > 0 ? parts.join(' ') : 'Inconnu·e'
+function toForm(p: PersonData): FormState {
+  return {
+    alias: p.alias ?? '',
+    first_name: p.first_name ?? '',
+    last_name: p.last_name ?? '',
+    description: p.description ?? '',
+    phone: p.phone ?? '',
+    email: p.email ?? '',
+    sexe: p.sexe ?? '',
+    tranche_age_id: p.tranche_age_id ?? '',
+    origine: p.origine ?? '',
+  }
 }
 
 function Field({ label, value }: { label: string; value: string | null }) {
@@ -64,9 +68,7 @@ function Field({ label, value }: { label: string; value: string | null }) {
   )
 }
 
-function EditField({
-  label, value, onChange, type = 'text', placeholder,
-}: {
+function EditField({ label, value, onChange, type = 'text', placeholder }: {
   label: string
   value: string
   onChange: (v: string) => void
@@ -79,7 +81,7 @@ function EditField({
       <input
         type={type}
         value={value}
-        onChange={e => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className="w-full h-10 px-3 rounded-lg border border-(--color-border) bg-(--color-surface-alt) text-(--color-text) text-[14px] outline-none focus:border-(--color-primary) transition-colors"
       />
@@ -87,98 +89,65 @@ function EditField({
   )
 }
 
-export function PersonProfile({ person: initial }: { person: PersonData }) {
+export function PersonProfile({ person: initial, tranchesAge }: { person: PersonData; tranchesAge: Tranche[] }) {
   const router = useRouter()
-  const [person, setPerson] = useState(initial)
+  const [person, setPerson] = useState<PersonData>(initial)
   const [editing, setEditing] = useState(false)
-  const trancheAges = useReferentiel<{ id: string; label: string }>('/api/referentiels/tranches-age')
-  const [form, setForm] = useState<FormState>({
-    alias: initial.alias ?? '',
-    first_name: initial.first_name ?? '',
-    last_name: initial.last_name ?? '',
-    description: initial.description ?? '',
-    phone: initial.phone ?? '',
-    email: initial.email ?? '',
-    sexe: (initial.sexe as 'H' | 'F' | '') ?? '',
-    tranche_age_id: initial.tranche_age_id ?? '',
-    origine: initial.origine ?? '',
-  })
+  const [form, setForm] = useState<FormState>(() => toForm(initial))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const name = displayName(person)
+  const name = personLabel(person)
+  const set = (key: keyof FormState) => (v: string) => setForm((f) => ({ ...f, [key]: v }))
 
   const handleSave = async () => {
     setSaving(true)
     setError(null)
-    try {
-      const body: Record<string, string | null | undefined> = {}
-      if (form.alias.trim()) body.alias = form.alias.trim()
-      if (form.first_name.trim()) body.first_name = form.first_name.trim()
-      if (form.last_name.trim()) body.last_name = form.last_name.trim()
-      if (form.description.trim()) body.description = form.description.trim()
-      if (form.phone.trim()) body.phone = form.phone.trim()
-      if (form.email.trim()) body.email = form.email.trim()
-      if (form.sexe === 'H' || form.sexe === 'F') body.sexe = form.sexe
-      body.tranche_age_id = form.tranche_age_id || null
-      body.origine = form.origine || null
+    const body: UpdatePersonInput = {
+      tranche_age_id: form.tranche_age_id || null,
+      origine: form.origine ? (form.origine as Origine) : null,
+    }
+    if (form.alias.trim()) body.alias = form.alias.trim()
+    if (form.first_name.trim()) body.first_name = form.first_name.trim()
+    if (form.last_name.trim()) body.last_name = form.last_name.trim()
+    if (form.description.trim()) body.description = form.description.trim()
+    if (form.phone.trim()) body.phone = form.phone.trim()
+    if (form.email.trim()) body.email = form.email.trim()
+    if (form.sexe === 'H' || form.sexe === 'F') body.sexe = form.sexe
 
-      const res = await fetch(`/api/persons/${person.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) throw new Error()
-      const updated = await res.json()
+    try {
+      const updated = await updatePerson(person.id, body)
       setPerson(updated)
       setEditing(false)
       router.refresh()
-    } catch {
-      setError('Erreur lors de la sauvegarde')
+    } catch (e) {
+      setError(getErrorMessage(e))
     } finally {
       setSaving(false)
     }
   }
 
   const handleCancel = () => {
-    setForm({
-      alias: person.alias ?? '',
-      first_name: person.first_name ?? '',
-      last_name: person.last_name ?? '',
-      description: person.description ?? '',
-      phone: person.phone ?? '',
-      email: person.email ?? '',
-      sexe: (person.sexe as 'H' | 'F' | '') ?? '',
-      tranche_age_id: person.tranche_age_id ?? '',
-      origine: person.origine ?? '',
-    })
+    setForm(toForm(person))
     setEditing(false)
     setError(null)
   }
 
-  const set = (key: keyof FormState) => (v: string) => setForm(f => ({ ...f, [key]: v }))
-
   return (
     <>
-      {/* Header */}
       <Card padding="none" className="mb-6">
         <CardHeader>
           <div className="flex items-start gap-3 sm:gap-4">
             <Avatar name={name} size="lg" />
             <div className="flex-1 min-w-0">
               <h1 className="text-[18px] sm:text-[22px] font-bold text-(--color-text) tracking-tight">{name}</h1>
-              {person.sexe && (
-                <p className="text-[13px] text-(--color-text-muted) mt-0.5">{SEXE_LABEL[person.sexe]}</p>
-              )}
-              {person.description && (
-                <p className="text-[13px] text-(--color-text-muted) mt-1.5 leading-relaxed">{person.description}</p>
-              )}
+              {person.sexe && <p className="text-[13px] text-(--color-text-muted) mt-0.5">{SEXE_LABELS[person.sexe]}</p>}
+              {person.description && <p className="text-[13px] text-(--color-text-muted) mt-1.5 leading-relaxed">{person.description}</p>}
             </div>
           </div>
         </CardHeader>
       </Card>
 
-      {/* Profil éditable */}
       <div className="flex items-center justify-between mb-3">
         <p className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-wide">Profil</p>
         {!editing && (
@@ -186,8 +155,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
             onClick={() => setEditing(true)}
             className="flex items-center gap-1.5 text-[12px] font-semibold text-(--color-primary) hover:opacity-80 transition-opacity cursor-pointer"
           >
-            <Pencil size={12} />
-            Modifier
+            <Pencil size={12} />Modifier
           </button>
         )}
       </div>
@@ -206,19 +174,10 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
               <div className="sm:border-l border-(--color-border) px-4 py-3">
                 <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Sexe perçu</label>
                 <div className="flex gap-2">
-                  {(['H', 'F', ''] as const).map(s => (
-                    <button
-                      key={s || '?'}
-                      onClick={() => set('sexe')(s)}
-                      className="flex-1 h-10 rounded-lg border font-semibold text-[14px] transition-colors cursor-pointer"
-                      style={{
-                        borderColor: form.sexe === s ? 'var(--color-primary)' : 'var(--color-border)',
-                        background: form.sexe === s ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                        color: form.sexe === s ? 'var(--color-primary)' : 'var(--color-text)',
-                      }}
-                    >
+                  {(['H', 'F', ''] as const).map((s) => (
+                    <ToggleChip key={s || '?'} active={form.sexe === s} onClick={() => set('sexe')(s)} size="md" className="flex-1">
                       {s || '?'}
-                    </button>
+                    </ToggleChip>
                   ))}
                 </div>
               </div>
@@ -226,38 +185,30 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
             <div className="px-4 py-3">
               <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Tranche d&apos;âge</label>
               <div className="flex flex-wrap gap-2">
-                {trancheAges.map(o => (
-                  <button
+                {tranchesAge.map((o) => (
+                  <ToggleChip
                     key={o.id}
+                    active={form.tranche_age_id === o.id}
                     onClick={() => set('tranche_age_id')(form.tranche_age_id === o.id ? '' : o.id)}
-                    className="px-3 h-9 rounded-lg border font-semibold text-[13px] transition-colors cursor-pointer"
-                    style={{
-                      borderColor: form.tranche_age_id === o.id ? 'var(--color-primary)' : 'var(--color-border)',
-                      background: form.tranche_age_id === o.id ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                      color: form.tranche_age_id === o.id ? 'var(--color-primary)' : 'var(--color-text)',
-                    }}
+                    size="sm"
                   >
                     {o.label}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             </div>
             <div className="px-4 py-3">
               <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Origine</label>
               <div className="flex flex-wrap gap-2">
-                {ORIGINE_OPTIONS.map(o => (
-                  <button
-                    key={o.value}
-                    onClick={() => set('origine')(form.origine === o.value ? '' : o.value)}
-                    className="px-3 h-9 rounded-lg border font-semibold text-[13px] transition-colors cursor-pointer"
-                    style={{
-                      borderColor: form.origine === o.value ? 'var(--color-primary)' : 'var(--color-border)',
-                      background: form.origine === o.value ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                      color: form.origine === o.value ? 'var(--color-primary)' : 'var(--color-text)',
-                    }}
+                {ORIGINE_OPTIONS.map((o) => (
+                  <ToggleChip
+                    key={o.id}
+                    active={form.origine === o.id}
+                    onClick={() => set('origine')(form.origine === o.id ? '' : o.id)}
+                    size="sm"
                   >
                     {o.label}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             </div>
@@ -265,7 +216,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
               <label className="text-[12px] text-(--color-text-muted) font-medium block mb-1.5">Description physique</label>
               <textarea
                 value={form.description}
-                onChange={e => set('description')(e.target.value)}
+                onChange={(e) => set('description')(e.target.value)}
                 placeholder="Vêtements, signes particuliers, animal…"
                 rows={3}
                 className="w-full p-3 rounded-lg border border-(--color-border) bg-(--color-surface-alt) text-(--color-text) text-[14px] outline-none focus:border-(--color-primary) resize-none transition-colors"
@@ -278,11 +229,9 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
               </div>
             </div>
             <div className="px-4 py-3 flex items-center justify-between gap-3">
-              {error && <p className="text-[13px] text-(--color-danger)">{error}</p>}
+              <InlineError message={error} className="px-3 py-2 text-[13px]" />
               <div className="flex gap-2 ml-auto">
-                <Button variant="secondary" size="sm" icon={<X size={14} />} onClick={handleCancel} disabled={saving}>
-                  Annuler
-                </Button>
+                <Button variant="secondary" size="sm" icon={<X size={14} />} onClick={handleCancel} disabled={saving}>Annuler</Button>
                 <Button size="sm" icon={saving ? undefined : <Check size={14} strokeWidth={2.5} />} onClick={handleSave} disabled={saving}>
                   {saving ? 'Enregistrement…' : 'Enregistrer'}
                 </Button>
@@ -294,7 +243,7 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
             <div className="grid grid-cols-1 sm:grid-cols-2">
               <Field label="Alias / surnom" value={person.alias} />
               <div className="sm:border-l border-(--color-border)">
-                <Field label="Sexe perçu" value={person.sexe ? SEXE_LABEL[person.sexe] : null} />
+                <Field label="Sexe perçu" value={person.sexe ? SEXE_LABELS[person.sexe] : null} />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2">
@@ -304,9 +253,9 @@ export function PersonProfile({ person: initial }: { person: PersonData }) {
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2">
-              <Field label="Tranche d'âge" value={person.tranche_age_id ? trancheAges.find(t => t.id === person.tranche_age_id)?.label ?? null : null} />
+              <Field label="Tranche d'âge" value={person.tranche_age_id ? tranchesAge.find((t) => t.id === person.tranche_age_id)?.label ?? null : null} />
               <div className="sm:border-l border-(--color-border)">
-                <Field label="Origine" value={person.origine ? ORIGINE_LABEL[person.origine] ?? null : null} />
+                <Field label="Origine" value={person.origine ? ORIGINE_LABELS[person.origine as Origine] ?? null : null} />
               </div>
             </div>
             <Field label="Description physique" value={person.description} />

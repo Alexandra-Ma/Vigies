@@ -1,28 +1,13 @@
 import Link from 'next/link'
-import { Play, Building2, Users, MapPin, ArrowRight, Plus, Clock } from 'lucide-react'
+import { Play, Building2, Users, MapPin, ArrowRight, Plus } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { StatCard } from '@/components/ui/StatCard'
 import { Badge } from '@/components/ui/badge'
-import { prisma } from '@/lib/prisma'
-
-function getWeekStart(): Date {
-  const d = new Date()
-  const day = d.getDay()
-  const diff = day === 0 ? -6 : 1 - day
-  d.setDate(d.getDate() + diff)
-  d.setHours(0, 0, 0, 0)
-  return d
-}
-
-function personLabel(p: { alias: string | null; first_name: string | null; last_name: string | null }): string {
-  if (p.alias) return p.alias
-  const parts = [p.first_name, p.last_name].filter(Boolean)
-  return parts.length > 0 ? parts.join(' ') : 'Inconnu·e'
-}
-
-function formatTime(d: Date): string {
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-}
+import { DerniereMaraudeCard } from '@/components/shared/DerniereMaraudeCard'
+import { personLabel, userInitials } from '@/lib/person'
+import { getWeekStart, formatDate, formatTime } from '@/lib/format'
+import { listCenterVisits } from '@/lib/services/center-visit.service'
+import { listMaraudes } from '@/lib/services/maraude.service'
 
 export default async function HomePage() {
   const weekStart = getWeekStart()
@@ -32,16 +17,8 @@ export default async function HomePage() {
   tomorrow.setDate(tomorrow.getDate() + 1)
 
   const [centerVisits, maraudes] = await Promise.all([
-    prisma.centerVisit.findMany({
-      include: { persons: { include: { person: true } }, prestations: { select: { label: true } }, utilisateur: { select: { prenom: true, nom: true } } },
-      orderBy: { visit_date: 'desc' },
-      where: { visit_date: { gte: weekStart } },
-    }),
-    prisma.maraude.findMany({
-      include: { zone: true, _count: { select: { rencontres: true, suivis: true } } },
-      orderBy: { date: 'desc' },
-      take: 20,
-    }),
+    listCenterVisits({ from: weekStart }),
+    listMaraudes({ take: 20 }),
   ])
 
   const todayVisits = centerVisits.filter(v => v.visit_date >= today && v.visit_date < tomorrow)
@@ -62,7 +39,7 @@ export default async function HomePage() {
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Tableau de bord</h1>
         <p className="text-sm text-(--color-text-muted) mt-1">
-          {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+          {formatDate(new Date(), 'weekday')}
         </p>
       </div>
 
@@ -170,7 +147,7 @@ export default async function HomePage() {
                     color: 'var(--color-primary)',
                   }}
                 >
-                  {v.utilisateur ? `${v.utilisateur.prenom[0] ?? ''}${v.utilisateur.nom[0] ?? ''}`.toUpperCase() : '—'}
+                  {v.utilisateur ? userInitials(v.utilisateur) : '—'}
                 </span>
               </div>
             ))
@@ -197,35 +174,7 @@ export default async function HomePage() {
             </Link>
           )}
         </div>
-        {lastMaraude ? (
-          <Card padding="md">
-            <div className="flex justify-between items-baseline gap-3">
-              <p className="text-[15px] font-semibold text-(--color-text)">
-                {new Date(lastMaraude.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-                {lastMaraude.zone ? ` · ${lastMaraude.zone.label}` : ''}
-              </p>
-              {lastMaraude.start_time && lastMaraude.end_time && (
-                <p className="text-xs text-(--color-text-muted) shrink-0 flex items-center gap-1">
-                  <Clock size={11} />
-                  {formatTime(lastMaraude.start_time)}–{formatTime(lastMaraude.end_time)}
-                </p>
-              )}
-            </div>
-            <div className="flex gap-2 mt-3 flex-wrap">
-              <Badge>{lastMaraude._count.rencontres} rencontre{lastMaraude._count.rencontres !== 1 ? 's' : ''}</Badge>
-              {lastMaraude._count.suivis > 0 && (
-                <Badge>{lastMaraude._count.suivis} suivi{lastMaraude._count.suivis !== 1 ? 's' : ''} créé{lastMaraude._count.suivis !== 1 ? 's' : ''}</Badge>
-              )}
-            </div>
-          </Card>
-        ) : (
-          <Card padding="md">
-            <p className="text-[13px] text-(--color-text-muted)">Aucune maraude enregistrée.</p>
-            <Link href="/maraude/nouvelle" className="text-[13px] font-semibold text-(--color-primary) mt-2 flex items-center gap-1 no-underline hover:underline">
-              <Play size={13} /> Démarrer une maraude
-            </Link>
-          </Card>
-        )}
+        <DerniereMaraudeCard maraude={lastMaraude} />
       </section>
 
     </div>

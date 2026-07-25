@@ -67,3 +67,9 @@ export async function getUsageCounts(): Promise<Record<string, number>> {
   })
   return Object.fromEntries(rows.map(r => [r.id, r._count.rencontres + r._count.center_visits]))
 }
+
+/** Liste + compteur d'usage — même shape que la route GET /api/prestations?withUsage=true. */
+export async function listPrestationsWithUsage() {
+  const [prestations, usage] = await Promise.all([listPrestations({}), getUsageCounts()])
+  return prestations.map(p => ({ ...p, uses: usage[p.id] ?? 0 }))
+}

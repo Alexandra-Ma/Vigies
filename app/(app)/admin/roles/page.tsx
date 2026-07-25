@@ -3,6 +3,7 @@ import { useState, useMemo } from 'react'
 import { Plus, AlertTriangle } from 'lucide-react'
 import { ADMIN_ROLES, ADMIN_USERS, PERMISSIONS, ROLE_PERMS } from '@/lib/admin-data'
 import { cn } from '@/lib/utils'
+import { Switch } from '@/components/ui/Switch'
 
 type RoleColor = 'danger' | 'primary' | 'success' | 'warning' | 'muted'
 
@@ -25,24 +26,6 @@ function RolePill({ roleId, small = false }: { roleId: string; small?: boolean }
       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70 shrink-0" />
       {role.label}
     </span>
-  )
-}
-
-function Switch({ value, onChange }: { value: boolean; onChange: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onChange}
-      className={cn(
-        'w-11 h-6 rounded-full border-none cursor-pointer relative p-0 shrink-0 transition-colors',
-        value ? 'bg-(--color-primary)' : 'bg-(--color-border)',
-      )}
-    >
-      <div className={cn(
-        'absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all',
-        value ? 'left-[calc(100%-22px)]' : 'left-0.5',
-      )} />
-    </button>
   )
 }
 

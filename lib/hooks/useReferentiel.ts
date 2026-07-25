@@ -1,18 +1,21 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { ReferentielItem } from '@/lib/types'
+import { apiGet } from '@/lib/api/http'
 
-export type ReferentielItem = { id: string; label: string }
+export type { ReferentielItem }
 
 export function useReferentiel<T = ReferentielItem>(endpoint: string | null): T[] {
   const [data, setData] = useState<T[]>([])
 
   useEffect(() => {
     if (!endpoint) return
-    fetch(endpoint)
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setData)
+    let cancelled = false
+    apiGet<T[]>(endpoint)
+      .then((d) => { if (!cancelled) setData(d) })
       .catch(() => {})
+    return () => { cancelled = true }
   }, [endpoint])
 
   return data

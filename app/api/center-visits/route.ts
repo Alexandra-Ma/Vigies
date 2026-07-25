@@ -6,7 +6,7 @@ import { handleError } from '@/lib/api-utils'
 export async function GET(req: NextRequest) {
   try {
     const personId = req.nextUrl.searchParams.get('person_id') ?? undefined
-    const visits = await CenterVisitService.listCenterVisits(personId)
+    const visits = await CenterVisitService.listCenterVisits({ personId })
     return NextResponse.json(visits)
   } catch (err) {
     return handleError(err)

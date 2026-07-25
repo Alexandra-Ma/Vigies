@@ -63,9 +63,10 @@ export async function deleteMaraude(id: string) {
   await prisma.maraude.delete({ where: { id } })
 }
 
-export async function listMaraudes() {
+export async function listMaraudes(opts?: { take?: number }) {
   return prisma.maraude.findMany({
     include: { zone: true, _count: { select: { rencontres: true, suivis: true } } },
     orderBy: { date: 'desc' },
+    ...(opts?.take ? { take: opts.take } : {}),
   })
 }

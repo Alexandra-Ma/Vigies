@@ -1,9 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
-import {
-  MapPin, Plus, Check, Users, UserPlus,
-  Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home,
-} from 'lucide-react'
+import { MapPin, Check, Users, UserPlus } from 'lucide-react'
 import type { Encounter, PersonneRencontree, ReferentielItem } from '@/lib/types'
 import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/textarea'
@@ -18,77 +15,13 @@ import {
 } from '@/components/ui/sheet'
 import { useReferentiel } from '@/lib/hooks/useReferentiel'
 import { ZoneCombobox, type ZoneItem } from '@/components/ui/ZoneCombobox'
+import { getPrestationIcon } from '@/lib/prestation-icons'
+import { initialsOf } from '@/lib/person'
 import { PersonPicker, ToggleButton } from './PersonPicker'
-
-const ICON_MAP: Record<string, React.ElementType> = {
-  Coffee, BedDouble, Sparkles, Droplets, Utensils, Shirt, Pill, Heart, Phone, Compass, FileText, Home, UserPlus,
-}
 
 type Prestation = { id: string; label: string; icon: string }
 
 type Step = 'personnes' | 'suivi' | 'presta'
-
-function initials(alias: string) {
-  return alias.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
-}
-
-// ─── Mapping du brouillon UI vers le payload API /api/rencontres ────────────
-
-const ORIGINE_TO_DB: Record<string, string> = {
-  FR: 'NATIONALITE_FRANCAISE',
-  UE: 'UE',
-  'Hors-UE': 'HORS_UE',
-}
-
-/**
- * Transforme une liste de personnes (brouillon UI) en payload d'ajout à une
- * rencontre : `person_ids` pour les personnes existantes, `new_persons` pour
- * les créations. Partagé par `saveEncounters` et l'ajout à une rencontre existante.
- */
-export function buildRencontrePersonnes(personnes: PersonneRencontree[]): {
-  person_ids: string[]
-  new_persons: Array<Record<string, unknown>>
-} {
-  const person_ids: string[] = []
-  const new_persons: Array<Record<string, unknown>> = []
-
-  for (const p of personnes) {
-    if (p.existingId) {
-      person_ids.push(p.existingId)
-    } else {
-      const alias = p.alias && p.alias !== 'Inconnu·e' ? p.alias : undefined
-      new_persons.push({
-        alias,
-        description: alias ? undefined : `Rencontré·e le ${new Date().toLocaleDateString('fr-FR')}`,
-        ...(p.sexe === 'F' || p.sexe === 'H' ? { sexe: p.sexe } : {}),
-        ...(p.trancheAge ? { tranche_age_id: p.trancheAge.id } : {}),
-        ...(ORIGINE_TO_DB[p.origine] ? { origine: ORIGINE_TO_DB[p.origine] } : {}),
-      })
-    }
-  }
-
-  return { person_ids, new_persons }
-}
-
-export async function saveEncounters(maraudeId: string, encounters: Encounter[]): Promise<void> {
-  for (const enc of encounters) {
-    const { person_ids, new_persons } = buildRencontrePersonnes(enc.personnes)
-    if (person_ids.length === 0 && new_persons.length === 0) continue
-
-    await fetch('/api/rencontres', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        maraude_id: maraudeId,
-        person_ids,
-        new_persons,
-        prestation_ids: enc.presta,
-        observations: enc.notes || undefined,
-        zone_id: enc.zone?.id || undefined,
-      }),
-    })
-  }
-}
 
 // ─── Wizard 3 étapes ────────────────────────────────────────────────────────
 
@@ -222,7 +155,7 @@ export function InteractionSheet({
                     style={{ background: 'var(--color-primary-soft)', color: 'var(--color-primary)' }}
                   >
                     <span className="w-4 h-4 rounded-full bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center text-[9px] font-bold">
-                      {initials(p.alias).slice(0, 1)}
+                      {initialsOf(p.alias).slice(0, 1)}
                     </span>
                     {p.alias.split(' ')[0]}
                   </span>
@@ -290,7 +223,7 @@ export function InteractionSheet({
                 ) : (
                   <div className="flex items-center gap-3 px-3 py-2.5 bg-(--color-primary-soft) rounded-xl">
                     <div className="w-9 h-9 rounded-xl bg-(--color-primary) text-(--color-on-primary) flex items-center justify-center font-bold text-[13px] shrink-0">
-                      {initials(personnes[0].alias)}
+                      {initialsOf(personnes[0].alias)}
                     </div>
                     <div className="flex-1">
                       <p className="text-[14px] font-semibold text-(--color-text)">{personnes[0].alias}</p>
@@ -327,7 +260,7 @@ export function InteractionSheet({
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
                   {prestations.map(p => {
-                    const Icon = ICON_MAP[p.icon]
+                    const Icon = getPrestationIcon(p.icon)
                     const on = presta.includes(p.id)
                     return (
                       <button

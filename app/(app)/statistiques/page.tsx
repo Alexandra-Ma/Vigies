@@ -1,147 +1,99 @@
+import Link from 'next/link'
 import { MapPin, Users, Building2, Clock } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
-import { STATS_HEBDO } from '@/lib/data'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { MonthlyBarChart } from '@/components/stats/MonthlyBarChart'
+import { RankedBars } from '@/components/stats/RankedBars'
+import { getConsolidatedStats } from '@/lib/services/stats.service'
 
-const MONTHLY = [
-  { mois: 'Jan', rencontres: 68, centre: 112 },
-  { mois: 'Fév', rencontres: 74, centre: 98 },
-  { mois: 'Mar', rencontres: 82, centre: 134 },
-  { mois: 'Avr', rencontres: 91, centre: 141 },
-  { mois: 'Mai', rencontres: 31, centre: 47 },
-]
+export default async function StatistiquesPage({ searchParams }: { searchParams: Promise<{ annee?: string }> }) {
+  const { annee } = await searchParams
+  const currentYear = new Date().getFullYear()
+  const year = annee && /^\d{4}$/.test(annee) ? Number(annee) : currentYear
 
-const TOP_ZONES = [
-  { zone: 'Perpignan Centre', pct: 38 },
-  { zone: 'Perpignan Est', pct: 27 },
-  { zone: 'Perpignan Nord', pct: 19 },
-  { zone: 'Saint-Estève', pct: 10 },
-  { zone: 'Autres', pct: 6 },
-]
+  const stats = await getConsolidatedStats(year)
+  const yearOptions = [currentYear, currentYear - 1, currentYear - 2]
+  const hasData = stats.by_month.length > 0 || stats.by_type.total > 0
 
-const TOP_PRESTA = [
-  { label: 'Café', n: 142 },
-  { label: 'Écoute', n: 98 },
-  { label: 'Repas chaud', n: 87 },
-  { label: 'Kit hygiène', n: 73 },
-  { label: 'Aide admin', n: 61 },
-]
+  const kpis = [
+    { label: 'Maraudes', value: stats.kpis.maraudes, icon: <MapPin size={14} /> },
+    { label: 'Rencontres', value: stats.kpis.rencontres, icon: <Users size={14} /> },
+    { label: 'Personnes uniques', value: stats.kpis.personnes_uniques, icon: <Users size={14} /> },
+    { label: 'Venues centre', value: stats.kpis.venues_centre, icon: <Building2 size={14} /> },
+  ]
 
-const maxVal = Math.max(...MONTHLY.map(m => Math.max(m.rencontres, m.centre)))
+  const maxTheme = Math.max(1, ...stats.by_theme.map((t) => t.count))
+  const themeItems = stats.by_theme.slice(0, 5).map((t) => ({ label: t.theme, value: t.count, width: (t.count / maxTheme) * 100 }))
+  const zoneItems = stats.top_zones.map((z) => ({ label: z.zone, value: `${z.pct} %`, width: z.pct }))
 
-export default function StatistiquesPage() {
-  const stats = STATS_HEBDO
+  const semaine = [
+    { label: 'Maraudes', value: stats.semaine.maraudes, icon: <MapPin size={14} /> },
+    { label: 'Rencontres', value: stats.semaine.rencontres, icon: <Users size={14} /> },
+    { label: 'Venues centre', value: stats.semaine.venues_centre, icon: <Building2 size={14} /> },
+    { label: 'Heures terrain', value: stats.semaine.heures_terrain, icon: <Clock size={14} /> },
+  ]
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Statistiques</h1>
-        <p className="text-sm text-(--color-text-muted) mt-1">Saison en cours · janvier – mai 2025</p>
-      </div>
-
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          { label: 'Maraudes', value: 24, sub: 'total saison', icon: <MapPin size={14} /> },
-          { label: 'Rencontres', value: 346, sub: '+18 % vs saison N-1', icon: <Users size={14} /> },
-          { label: 'Personnes uniques', value: 89, sub: '27 nouveaux', icon: <Users size={14} /> },
-          { label: 'Venues centre', value: 532, sub: 'passages enregistrés', icon: <Building2 size={14} /> },
-        ].map(kpi => (
-          <Card key={kpi.label} padding="md">
-            <div className="flex items-center gap-1.5 text-(--color-text-muted) text-[11px] font-semibold uppercase tracking-wide mb-1">
-              {kpi.icon}{kpi.label}
-            </div>
-            <p className="text-[30px] font-bold text-(--color-text) tabular-nums tracking-tight">{kpi.value}</p>
-            <p className="text-xs text-(--color-text-muted) mt-0.5">{kpi.sub}</p>
-          </Card>
-        ))}
-      </div>
-
-      {/* Bar chart — rencontres par mois */}
-      <Card padding="md">
-        <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Activité mensuelle</h2>
-        <div className="flex items-end gap-1.5 sm:gap-3 h-32 sm:h-40">
-          {MONTHLY.map(m => (
-            <div key={m.mois} className="flex-1 flex flex-col items-center gap-1">
-              <div className="w-full flex items-end gap-1 flex-1">
-                <div
-                  className="flex-1 rounded-t-md bg-(--color-primary) opacity-80"
-                  style={{ height: `${(m.rencontres / maxVal) * 100}%` }}
-                  title={`${m.rencontres} rencontres`}
-                />
-                <div
-                  className="flex-1 rounded-t-md bg-(--color-success) opacity-70"
-                  style={{ height: `${(m.centre / maxVal) * 100}%` }}
-                  title={`${m.centre} venues centre`}
-                />
-              </div>
-              <span className="text-[11px] font-semibold text-(--color-text-muted)">{m.mois}</span>
-            </div>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Statistiques</h1>
+          <p className="text-sm text-(--color-text-muted) mt-1">Année {year}</p>
+        </div>
+        <div className="flex gap-1 p-1 bg-(--color-surface-alt) rounded-xl shrink-0">
+          {yearOptions.map((y) => (
+            <Link
+              key={y}
+              href={`/statistiques?annee=${y}`}
+              className="px-3 h-9 rounded-lg text-[13px] font-semibold flex items-center no-underline transition-colors"
+              style={{
+                background: y === year ? 'var(--color-surface)' : 'transparent',
+                color: y === year ? 'var(--color-text)' : 'var(--color-text-muted)',
+              }}
+            >
+              {y}
+            </Link>
           ))}
         </div>
-        <div className="flex gap-4 mt-3">
-          <div className="flex items-center gap-1.5 text-[12px] text-(--color-text-muted)">
-            <div className="w-3 h-3 rounded-sm bg-(--color-primary) opacity-80" />Rencontres maraude
-          </div>
-          <div className="flex items-center gap-1.5 text-[12px] text-(--color-text-muted)">
-            <div className="w-3 h-3 rounded-sm bg-(--color-success) opacity-70" />Venues centre
-          </div>
-        </div>
-      </Card>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Top zones */}
-        <Card padding="md">
-          <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Zones les plus fréquentées</h2>
-          <div className="space-y-3">
-            {TOP_ZONES.map(z => (
-              <div key={z.zone}>
-                <div className="flex justify-between text-[13px] mb-1">
-                  <span className="font-medium text-(--color-text)">{z.zone}</span>
-                  <span className="font-semibold text-(--color-text-muted) tabular-nums">{z.pct} %</span>
-                </div>
-                <div className="h-2 bg-(--color-surface-alt) rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-(--color-primary) rounded-full"
-                    style={{ width: `${z.pct}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {/* Top prestations */}
-        <Card padding="md">
-          <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Prestations les plus demandées</h2>
-          <div className="space-y-3">
-            {TOP_PRESTA.map(p => (
-              <div key={p.label}>
-                <div className="flex justify-between text-[13px] mb-1">
-                  <span className="font-medium text-(--color-text)">{p.label}</span>
-                  <span className="font-semibold text-(--color-text-muted) tabular-nums">{p.n}</span>
-                </div>
-                <div className="h-2 bg-(--color-surface-alt) rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-(--color-success) rounded-full"
-                    style={{ width: `${(p.n / TOP_PRESTA[0].n) * 100}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
       </div>
 
-      {/* Cette semaine récap */}
+      {!hasData ? (
+        <EmptyState title={`Aucune donnée pour ${year}`} description="Les statistiques apparaîtront dès les premières saisies." />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {kpis.map((kpi) => (
+              <Card key={kpi.label} padding="md">
+                <div className="flex items-center gap-1.5 text-(--color-text-muted) text-[11px] font-semibold uppercase tracking-wide mb-1">
+                  {kpi.icon}{kpi.label}
+                </div>
+                <p className="text-[30px] font-bold text-(--color-text) tabular-nums tracking-tight">{kpi.value}</p>
+              </Card>
+            ))}
+          </div>
+
+          <Card padding="md">
+            <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Activité mensuelle</h2>
+            <MonthlyBarChart data={stats.by_month} />
+          </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card padding="md">
+              <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Zones les plus fréquentées</h2>
+              {zoneItems.length > 0 ? <RankedBars items={zoneItems} color="primary" /> : <p className="text-[13px] text-(--color-text-muted)">Aucune zone renseignée.</p>}
+            </Card>
+            <Card padding="md">
+              <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Catégories les plus demandées</h2>
+              {themeItems.length > 0 ? <RankedBars items={themeItems} color="success" /> : <p className="text-[13px] text-(--color-text-muted)">Aucune prestation enregistrée.</p>}
+            </Card>
+          </div>
+        </>
+      )}
+
       <Card padding="md">
         <h2 className="text-[13px] font-bold text-(--color-text) mb-4">Cette semaine</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: 'Maraudes', value: stats.maraudes, icon: <MapPin size={14} /> },
-            { label: 'Rencontres', value: stats.rencontres, icon: <Users size={14} /> },
-            { label: 'Venues centre', value: stats.venuesCentre, icon: <Building2 size={14} /> },
-            { label: 'Heures terrain', value: stats.heures, icon: <Clock size={14} /> },
-          ].map(s => (
+          {semaine.map((s) => (
             <div key={s.label} className="text-center">
               <div className="flex items-center justify-center gap-1 text-(--color-text-muted) text-[11px] font-semibold uppercase tracking-wide mb-1">
                 {s.icon}{s.label}

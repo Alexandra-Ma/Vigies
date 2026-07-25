@@ -59,9 +59,12 @@ export async function deleteCenterVisit(id: number) {
   await prisma.centerVisit.delete({ where: { id } })
 }
 
-export async function listCenterVisits(personId?: string) {
+export async function listCenterVisits(opts?: { personId?: string; from?: Date }) {
   return prisma.centerVisit.findMany({
-    where: personId ? { persons: { some: { person_id: personId } } } : undefined,
+    where: {
+      ...(opts?.personId ? { persons: { some: { person_id: opts.personId } } } : {}),
+      ...(opts?.from ? { visit_date: { gte: opts.from } } : {}),
+    },
     include: PERSON_INCLUDE,
     orderBy: { visit_date: 'desc' },
   })

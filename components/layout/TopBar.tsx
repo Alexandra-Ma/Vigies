@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud, FolderHeart, Settings, LogOut } from 'lucide-react'
+import { userInitials } from '@/lib/person'
+import { logout } from '@/lib/api/auth'
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -52,11 +54,11 @@ export function TopBar({ user }: { user: TopBarUser }) {
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
-  const initials = `${user.prenom[0] ?? ''}${user.nom[0] ?? ''}`.toUpperCase()
+  const initials = userInitials(user)
   const displayName = `${user.prenom} ${user.nom[0] ?? ''}.`
 
   async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' })
+    await logout().catch(() => {})
     router.push('/login')
     router.refresh()
   }
