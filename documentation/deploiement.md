@@ -32,13 +32,19 @@ Il n'y a **pas** de secret de session à fournir : les sessions sont des tokens 
 
 ```bash
 npm ci                      # installe les devDependencies → ne pas utiliser --omit=dev avant le seed
+npx prisma generate         # génère le client dans node_modules/.prisma/client — indispensable avant le seed
 npx prisma migrate deploy   # crée toutes les tables à partir de prisma/migrations
 npx prisma db seed          # référentiels + rôles + permissions + compte admin
-npm run build               # exécute prisma generate puis next build
+npm run build               # relance prisma generate puis next build
 npm start
 ```
 
-L'ordre compte : `migrate deploy` avant `db seed`, et `build` après `migrate deploy` (le client Prisma est généré à partir du schéma, pas de la base, mais le build peut exécuter du code qui interroge la base).
+L'ordre compte, et le `prisma generate` en deuxième position n'est pas facultatif :
+
+- `@prisma/client` tel qu'installé par npm est une **coquille vide** qui redirige vers `node_modules/.prisma/client`, un dossier qui n'existe pas tant que `prisma generate` n'a pas tourné. **Prisma 7 n'a plus de hook `postinstall`** : rien ne le génère automatiquement.
+- `prisma migrate deploy` n'en a pas besoin (c'est la CLI, elle parle à PostgreSQL directement) — mais `prisma db seed` exécute `prisma/seed.ts`, qui importe `@prisma/client`. Sans génération préalable, le seed échoue sur `Cannot find module '.prisma/client/default'`.
+- `npm run build` relance `prisma generate` de son côté, mais il arrive trop tard dans la séquence pour dépanner le seed.
+- `migrate deploy` doit précéder `db seed`, qui écrit dans les tables.
 
 Une fois le seed passé, retirer `ADMIN_PASSWORD` de l'environnement du serveur, ou changer le mot de passe depuis l'application.
 
@@ -47,6 +53,7 @@ Une fois le seed passé, retirer `ADMIN_PASSWORD` de l'environnement du serveur,
 ```bash
 git pull
 npm ci
+npx prisma generate         # node_modules a été reconstruit → le client généré a disparu avec
 npx prisma migrate deploy   # applique uniquement les migrations non encore jouées
 npx prisma db seed          # optionnel — uniquement si les référentiels ont changé
 npm run build
@@ -83,6 +90,7 @@ psql "postgresql://postgres:pass@127.0.0.1:5432/vigies" \
   -c 'DROP SCHEMA public CASCADE;' -c 'CREATE SCHEMA public;'
 
 # 2. rejouer la procédure serveur
+npm run db:generate         # à ne pas oublier si node_modules a été réinstallé entre-temps
 npx prisma migrate deploy
 npx prisma db seed
 
@@ -133,6 +141,6 @@ Ne pas utiliser `npm run db:push` sur une base dont le schéma est suivi par des
 | Point | Détail |
 |---|---|
 | `npm ci --omit=dev` | Casse le seed : `tsx` est une `devDependency`, `npx` tenterait alors de le télécharger à l'exécution. Installer les devDependencies, seeder, puis élaguer si besoin |
-| `npm ci` supprime `node_modules` | Le client Prisma généré (`node_modules/.prisma/client`) part avec. Prisma 7 n'a plus de hook `postinstall` : il faut un `prisma generate` avant tout démarrage — c'est ce que fait `npm run build` |
+| `npm ci` supprime `node_modules` | Le client Prisma généré (`node_modules/.prisma/client`) part avec, et Prisma 7 ne le régénère pas tout seul. Symptôme au seed : `Cannot find module '.prisma/client/default'`. Remède : `npx prisma generate`, déjà intégré aux procédures ci-dessus |
 | Scripts `db:*` | Dépendent de `nvm` ; inutilisables sur le serveur |
 | `migrate deploy` interrompu | En cas d'échec, Prisma refuse les migrations suivantes tant que l'échec n'est pas résolu (`prisma migrate resolve --rolled-back <nom>`) |
