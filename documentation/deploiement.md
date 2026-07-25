@@ -10,7 +10,7 @@ Créer la base PostgreSQL sur un serveur vierge, la peupler avec les référenti
 |---|---|
 | Node | **20 ou plus** — Prisma 7.8 est incompatible avec Node 18 (conflit ESM/CJS dans `@prisma/dev`) |
 | PostgreSQL | Une base **vide** + un rôle propriétaire pouvant créer tables, types et schémas |
-| Réseau | Accès npm au moment de l'installation (le seed s'exécute via `npx tsx`) |
+| Réseau | Accès au registre npm au moment du `npm ci` uniquement — plus rien à télécharger ensuite |
 
 Les scripts `npm run db:*` du `package.json` passent par `nvm run 20` : ils sont **destinés au poste de dev**. Sur le serveur, appeler `npx prisma …` directement.
 
@@ -31,7 +31,7 @@ Il n'y a **pas** de secret de session à fournir : les sessions sont des tokens 
 ## Première installation (base vierge)
 
 ```bash
-npm ci                      # tsx doit être installé → ne pas utiliser --omit=dev avant le seed
+npm ci                      # installe les devDependencies → ne pas utiliser --omit=dev avant le seed
 npx prisma migrate deploy   # crée toutes les tables à partir de prisma/migrations
 npx prisma db seed          # référentiels + rôles + permissions + compte admin
 npm run build               # exécute prisma generate puis next build
@@ -132,7 +132,7 @@ Ne pas utiliser `npm run db:push` sur une base dont le schéma est suivi par des
 
 | Point | Détail |
 |---|---|
-| `tsx` absent de `package.json` | Le seed est lancé par `npx tsx prisma/seed.ts` alors que `tsx` n'est ni en dépendance ni en devDependency. `npx` le télécharge à l'exécution — cela impose un accès réseau au moment du seed et échoue en environnement isolé. À ajouter en `devDependencies` |
-| `npm ci --omit=dev` | Casse le seed (`tsx` indisponible). Installer les devDependencies, seeder, puis élaguer si besoin |
+| `npm ci --omit=dev` | Casse le seed : `tsx` est une `devDependency`, `npx` tenterait alors de le télécharger à l'exécution. Installer les devDependencies, seeder, puis élaguer si besoin |
+| `npm ci` supprime `node_modules` | Le client Prisma généré (`node_modules/.prisma/client`) part avec. Prisma 7 n'a plus de hook `postinstall` : il faut un `prisma generate` avant tout démarrage — c'est ce que fait `npm run build` |
 | Scripts `db:*` | Dépendent de `nvm` ; inutilisables sur le serveur |
 | `migrate deploy` interrompu | En cas d'échec, Prisma refuse les migrations suivantes tant que l'échec n'est pas résolu (`prisma migrate resolve --rolled-back <nom>`) |
