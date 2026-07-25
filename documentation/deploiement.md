@@ -1,0 +1,138 @@
+# Déploiement & base de données
+
+## Rôle
+
+Créer la base PostgreSQL sur un serveur vierge, la peupler avec les référentiels et le compte administrateur, puis déployer les mises à jour de schéma.
+
+## Prérequis serveur
+
+| Élément | Contrainte |
+|---|---|
+| Node | **20 ou plus** — Prisma 7.8 est incompatible avec Node 18 (conflit ESM/CJS dans `@prisma/dev`) |
+| PostgreSQL | Une base **vide** + un rôle propriétaire pouvant créer tables, types et schémas |
+| Réseau | Accès npm au moment de l'installation (le seed s'exécute via `npx tsx`) |
+
+Les scripts `npm run db:*` du `package.json` passent par `nvm run 20` : ils sont **destinés au poste de dev**. Sur le serveur, appeler `npx prisma …` directement.
+
+## Variables d'environnement
+
+Modèle complet dans `.env.example`.
+
+| Variable | Obligatoire | Usage |
+|---|---|---|
+| `DATABASE_URL` | ✅ | `postgresql://user:pass@host:5432/vigies?schema=public` |
+| `ADMIN_EMAIL` | ✅ au premier seed | Compte administrateur bootstrap créé par `prisma/seed.ts` |
+| `ADMIN_PASSWORD` | ✅ au premier seed | Hashé en bcrypt (12 rounds). Si l'une des deux manque, le seed saute la création du compte avec un avertissement |
+| `APP_URL` | ✅ | URL publique, sert à construire les liens d'invitation dans les emails |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | ✅ pour les invitations | Envoi des emails (config Infomaniak par défaut : `mail.infomaniak.com:587`, STARTTLS) |
+
+Il n'y a **pas** de secret de session à fournir : les sessions sont des tokens stockés en base (table `Session`, cookie `vigies_session`), pas des JWT signés.
+
+## Première installation (base vierge)
+
+```bash
+npm ci                      # tsx doit être installé → ne pas utiliser --omit=dev avant le seed
+npx prisma migrate deploy   # crée toutes les tables à partir de prisma/migrations
+npx prisma db seed          # référentiels + rôles + permissions + compte admin
+npm run build               # exécute prisma generate puis next build
+npm start
+```
+
+L'ordre compte : `migrate deploy` avant `db seed`, et `build` après `migrate deploy` (le client Prisma est généré à partir du schéma, pas de la base, mais le build peut exécuter du code qui interroge la base).
+
+Une fois le seed passé, retirer `ADMIN_PASSWORD` de l'environnement du serveur, ou changer le mot de passe depuis l'application.
+
+## Mise à jour d'une instance existante
+
+```bash
+git pull
+npm ci
+npx prisma migrate deploy   # applique uniquement les migrations non encore jouées
+npx prisma db seed          # optionnel — uniquement si les référentiels ont changé
+npm run build
+# redémarrer le process
+```
+
+`migrate deploy` ne crée jamais de migration et ne réinitialise jamais la base : il applique les fichiers manquants, dans l'ordre. Ne **jamais** utiliser `migrate dev` ni `db push` en production.
+
+## Ce que fait le seed
+
+`prisma/seed.ts` ne crée **aucune donnée métier** (aucune personne, maraude ou venue de démo) : la base arrive vide côté production, remplie côté paramétrage.
+
+| Bloc | Contenu |
+|---|---|
+| Référentiels simples | 16 logements, 9 ressources financières, 15 zones, 7 tranches d'âge, 4 situations familiales, 3 types de maraude |
+| Mesures | 5 statuts, 6 thèmes, 12 catégories, 74 mesures |
+| Prestations | 7 catégories, 20 prestations |
+| RBAC | Rôles `ADMINISTRATEUR` et `UTILISATEUR`, 11 permissions, association rôle → permissions |
+| Compte bootstrap | Un `Utilisateur` `ACTIVE` avec le rôle Administrateur, à partir de `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
+
+Le seed est **idempotent** : les référentiels passent par `upsert` ou `findFirst` + `create`, et le compte admin par `upsert` sur l'email (un compte existant n'est pas modifié). Il peut donc être rejoué après l'ajout de nouveaux référentiels.
+
+⚠️ **Une exception** : `syncRolePermissions()` fait un `deleteMany` puis recrée les `RolePermission`. Tout réglage fin des permissions effectué depuis `/admin/roles` est **écrasé** à chaque re-seed.
+
+⚠️ Le compte bootstrap a ses nom et prénom en dur dans `prisma/seed.ts` (`Masvidal` / `Alexandra`).
+
+## Tester la procédure en local depuis zéro
+
+Pour rejouer exactement ce que fera le serveur, sur une base locale vidée :
+
+```bash
+# 1. vider entièrement la base (tables, types, historique de migration)
+psql "postgresql://postgres:pass@127.0.0.1:5432/vigies" \
+  -c 'DROP SCHEMA public CASCADE;' -c 'CREATE SCHEMA public;'
+
+# 2. rejouer la procédure serveur
+npx prisma migrate deploy
+npx prisma db seed
+
+# 3. vérifier que la base obtenue correspond au schéma — doit afficher « No difference detected »
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma
+```
+
+`DROP SCHEMA public CASCADE` supprime aussi la table `_prisma_migrations` et les types enum : c'est la seule façon de simuler une base réellement vierge.
+
+Variante non destructive (garde la base de dev intacte) : créer une base jetable, y pointer `DATABASE_URL` le temps du test, puis la supprimer.
+
+```bash
+psql "postgresql://postgres:pass@127.0.0.1:5432/postgres" -c 'CREATE DATABASE vigies_test;'
+DATABASE_URL="postgresql://postgres:pass@127.0.0.1:5432/vigies_test?schema=public" npx prisma migrate deploy
+DATABASE_URL="postgresql://postgres:pass@127.0.0.1:5432/vigies_test?schema=public" npx prisma db seed
+psql "postgresql://postgres:pass@127.0.0.1:5432/postgres" -c 'DROP DATABASE vigies_test;'
+```
+
+## Historique des migrations — baseline du 25/07/2026
+
+L'historique a été **écrasé en une migration unique** `prisma/migrations/00000000000000_init/`.
+
+**Pourquoi** : les 22 migrations précédentes ne rejouaient pas sur une base vide. `migrate deploy` échouait à la 8ᵉ (`20260707210000_add_referentiels_tranche_age_…`) avec `ERROR: column "tranche_age" does not exist` — la colonne `Person.tranche_age` avait été ajoutée en local par un `db push`, donc jamais créée par une migration. La base de dev fonctionnait, une base neuve non. Le déploiement serveur était impossible en l'état.
+
+**Ce qui a été fait** :
+
+1. Génération de la baseline depuis le schéma : `prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script`
+2. Suppression des 22 dossiers de migration obsolètes
+3. Base de dev réalignée sans perte de données : purge de `_prisma_migrations` puis `prisma migrate resolve --applied 00000000000000_init`
+4. Vérification sur une base jetable : `migrate deploy` puis `db seed` passent de bout en bout, et `migrate diff` ne détecte aucun écart avec `prisma/schema.prisma`
+
+**Conséquence** : toute instance déjà déployée sur l'ancien historique serait désynchronisée. Aucune n'existe à ce jour — la baseline est sans risque.
+
+## Ajouter une migration par la suite
+
+```bash
+# poste de dev, après modification de prisma/schema.prisma
+npm run db:migrate            # prisma migrate dev — crée le fichier SQL et l'applique en local
+git add prisma/migrations/    # le dossier de migration se commite avec le schéma
+```
+
+Puis en production : `npx prisma migrate deploy`.
+
+Ne pas utiliser `npm run db:push` sur une base dont le schéma est suivi par des migrations : c'est précisément ce qui a cassé l'historique précédent. `db push` reste réservé au prototypage sur une base jetable.
+
+## Points de vigilance
+
+| Point | Détail |
+|---|---|
+| `tsx` absent de `package.json` | Le seed est lancé par `npx tsx prisma/seed.ts` alors que `tsx` n'est ni en dépendance ni en devDependency. `npx` le télécharge à l'exécution — cela impose un accès réseau au moment du seed et échoue en environnement isolé. À ajouter en `devDependencies` |
+| `npm ci --omit=dev` | Casse le seed (`tsx` indisponible). Installer les devDependencies, seeder, puis élaguer si besoin |
+| Scripts `db:*` | Dépendent de `nvm` ; inutilisables sur le serveur |
+| `migrate deploy` interrompu | En cas d'échec, Prisma refuse les migrations suivantes tant que l'échec n'est pas résolu (`prisma migrate resolve --rolled-back <nom>`) |

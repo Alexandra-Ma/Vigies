@@ -17,6 +17,12 @@ Pour l'architecture technique globale (stack, thèmes, conventions, commandes), 
 | Administration / Paramétrage | `/admin/*` | [admin.md](admin.md) |
 | Authentification, rôles & permissions | `/login`, `/invite/*` | [auth.md](auth.md) |
 
+## Exploitation
+
+| Sujet | Documentation |
+|---|---|
+| Déploiement, création et peuplement de la base | [deploiement.md](deploiement.md) |
+
 ## État de branchement BDD (synthèse)
 
 | Section | État |
