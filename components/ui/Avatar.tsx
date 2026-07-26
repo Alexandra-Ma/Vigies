@@ -1,3 +1,5 @@
+import { initialsOf } from '@/lib/person'
+
 interface AvatarProps {
   name: string
   size?: 'sm' | 'md' | 'lg'
@@ -11,13 +13,9 @@ const sizes = {
 }
 
 const variants = {
-  primary: 'bg-[var(--color-primary-soft)] text-[var(--color-primary)]',
-  success: 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
-  warning: 'bg-[var(--color-warning-soft)] text-[var(--color-warning)]',
-}
-
-export function initiales(name: string): string {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+  primary: 'bg-(--color-primary-soft) text-(--color-primary)',
+  success: 'bg-(--color-success-soft) text-(--color-success)',
+  warning: 'bg-(--color-warning-soft) text-(--color-warning)',
 }
 
 export function Avatar({ name, size = 'md', variant = 'primary' }: AvatarProps) {
@@ -27,7 +25,7 @@ export function Avatar({ name, size = 'md', variant = 'primary' }: AvatarProps) 
       sizes[size],
       variants[variant],
     ].join(' ')}>
-      {initiales(name)}
+      {initialsOf(name)}
     </div>
   )
 }

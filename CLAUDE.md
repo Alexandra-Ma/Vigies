@@ -93,11 +93,16 @@ DATABASE_URL="postgresql://user:pass@localhost:5432/vigies"
 ```bash
 npm run db:generate   # Générer le client Prisma après modif du schéma
 npm run db:migrate    # Créer et appliquer une migration
-npm run db:push       # Pousser le schéma sans migration (dev/proto)
+npm run db:push       # ⚠️ Pousser le schéma sans migration — base jetable uniquement
 npm run db:studio     # Ouvrir Prisma Studio
+npm run db:seed       # Peupler les référentiels + compte admin bootstrap
 ```
 
-> Toutes les commandes `db:*` passent par `nvm run 20` — Node 18 est incompatible avec Prisma 7.8 (conflit ESM/CJS dans `@prisma/dev`).
+> Toutes les commandes `db:*` passent par `nvm run 20` — Node 18 est incompatible avec Prisma 7.8 (conflit ESM/CJS dans `@prisma/dev`). Sur un serveur, appeler `npx prisma …` directement.
+
+> ⚠️ Ne jamais utiliser `db:push` sur la base de dev : le schéma y est suivi par des migrations, et un push crée une divergence silencieuse qui casse `migrate deploy` sur une base neuve. Toute modif de schéma passe par `db:migrate`.
+
+Déploiement serveur, création et peuplement de la base : voir [documentation/deploiement.md](documentation/deploiement.md).
 
 ## Vérification TypeScript
 

@@ -1,0 +1,88 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Déploiement continu — SERVEUR LOCAL
+#
+# Prérequis : un GitLab Runner en exécuteur « shell » installé SUR le serveur,
+# enregistré avec le tag « vigies-local » et tournant sous l'utilisateur vigies.
+# Le job s'exécute donc directement sur la machine : ni clé SSH, ni port ouvert.
+#
+# Le dossier de build du runner (~/builds par défaut) doit rester EN DEHORS de
+# TARGET_DIR : le rsync --delete ci-dessous effacerait sa propre source.
+#
+# À activer dans Settings → CI/CD → CI/CD configuration file.
+# ─────────────────────────────────────────────────────────────────────────────
+
+stages:
+  - deploy
+  - seed
+
+variables:
+  TARGET_DIR: "/home/vigies/vigies"
+  SERVICE_NAME: "vigies"
+
+# Base commune aux deux jobs : ils tournent sur le runner du serveur, avec un
+# PATH qui contient Node 20+ (le shell du runner n'est pas interactif, donc nvm
+# n'est pas chargé automatiquement).
+.on_server: &on_server
+  tags:
+    - vigies-local
+  before_script:
+    - '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" && nvm use 20 >/dev/null || true'
+    - node -v
+
+# ── Déploiement ──────────────────────────────────────────────────────────────
+deploy:
+  <<: *on_server
+  stage: deploy
+  environment:
+    name: local
+  resource_group: local # sérialise les déploiements : jamais deux builds concurrents
+  interruptible: false
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    # 1. Copier le checkout du runner vers le dossier de l'application.
+    #    Les quatre exclusions sont indispensables avec --delete : .env porte la
+    #    configuration du serveur, node_modules et .next sont générés sur place
+    #    et absents du dépôt.
+    - |
+      rsync -a --delete \
+        --exclude='.git' \
+        --exclude='.env' \
+        --exclude='node_modules' \
+        --exclude='.next' \
+        ./ "$TARGET_DIR/"
+
+    - cd "$TARGET_DIR"
+
+    # 2. Dépendances — sans --omit=dev : le build a besoin de typescript et
+    #    tailwindcss, le seed de tsx.
+    - npm ci
+
+    # 3. Client Prisma — npm ci vient de supprimer node_modules/.prisma/client
+    #    et Prisma 7 n'a plus de hook postinstall pour le régénérer.
+    - npx prisma generate
+
+    # 4. Schéma de base — n'applique que les migrations manquantes.
+    - npx prisma migrate deploy
+
+    # 5. Build, puis redémarrage du service.
+    - npm run build
+    - sudo systemctl restart "$SERVICE_NAME"
+    - sleep 3
+    - systemctl is-active --quiet "$SERVICE_NAME"
+
+# ── Seed : manuel, à jouer une seule fois au premier déploiement ─────────────
+# Volontairement pas automatique : syncRolePermissions() dans prisma/seed.ts
+# recrée les RolePermission à chaque exécution, ce qui écraserait tout réglage
+# de permissions fait depuis /admin/roles.
+seed:
+  <<: *on_server
+  stage: seed
+  needs:
+    - deploy
+  when: manual
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - cd "$TARGET_DIR"
+    - npx prisma db seed

@@ -1,0 +1,113 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Déploiement continu — INFOMANIAK (SSH)
+#
+# Variables CI/CD à créer (Settings → CI/CD → Variables), toutes en « protected » :
+#   SSH_PRIVATE_KEY        clé privée de déploiement (masquée)
+#   INFOMANIAK_HOST        hôte SSH
+#   INFOMANIAK_USER        utilisateur SSH
+#   INFOMANIAK_PORT        port SSH (22 par défaut)
+#   INFOMANIAK_TARGET_DIR  dossier de l'application sur le serveur
+#   SERVICE_NAME           nom de l'unité systemd
+#   APP_URL                URL publique (lien d'environnement GitLab)
+#
+# Le build se fait SUR le serveur, pas en CI : node_modules contient des binaires
+# natifs liés à la libc (@next/swc, @tailwindcss/oxide, lightningcss, esbuild),
+# qu'on ne peut pas transporter d'une image Alpine (musl) vers un serveur glibc.
+# ─────────────────────────────────────────────────────────────────────────────
+
+stages:
+  - verify
+  - deploy
+  - seed
+
+.ssh_setup: &ssh_setup
+  image: alpine:3.21
+  before_script:
+    - apk add --no-cache openssh-client rsync
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan -H -p "${INFOMANIAK_PORT:-22}" "$INFOMANIAK_HOST" >> ~/.ssh/known_hosts
+
+# ── 1. Vérification — bloque le déploiement si le projet ne build pas ────────
+verify:
+  stage: verify
+  image: node:20-alpine
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .npm/
+  script:
+    - npm ci --cache .npm --prefer-offline
+    - npx prisma generate
+    - npm run build
+  # Aucun artefact : rien de ce qui est construit ici ne part sur le serveur.
+
+# ── 2. Déploiement ───────────────────────────────────────────────────────────
+deploy:
+  <<: *ssh_setup
+  stage: deploy
+  needs:
+    - verify
+  environment:
+    name: production
+    url: $APP_URL
+  resource_group: production # sérialise les déploiements concurrents
+  interruptible: false
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    # 1. Synchronisation des sources. Les quatre exclusions sont indispensables
+    #    avec --delete : .env porte la configuration du serveur, node_modules et
+    #    .next sont générés sur place et absents du dépôt.
+    - |
+      rsync -az --delete \
+        --exclude='.git' \
+        --exclude='.env' \
+        --exclude='node_modules' \
+        --exclude='.next' \
+        -e "ssh -p ${INFOMANIAK_PORT:-22}" \
+        ./ "$INFOMANIAK_USER@$INFOMANIAK_HOST:$INFOMANIAK_TARGET_DIR/"
+
+    # 2. Install, migrations, build et redémarrage, côté serveur.
+    #    bash -l : shell de login, sinon nvm n'est pas chargé et node est introuvable.
+    - |
+      ssh -p "${INFOMANIAK_PORT:-22}" "$INFOMANIAK_USER@$INFOMANIAK_HOST" \
+        "TARGET_DIR='$INFOMANIAK_TARGET_DIR' SERVICE_NAME='$SERVICE_NAME' bash -l -s" <<'REMOTE'
+      set -euo pipefail
+      [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" && nvm use 20 >/dev/null || true
+      cd "$TARGET_DIR"
+      npm ci                     # sans --omit=dev : le build a besoin de typescript/tailwind, le seed de tsx
+      npx prisma generate        # npm ci a supprimé node_modules/.prisma/client, Prisma 7 ne le régénère pas seul
+      npx prisma migrate deploy  # n'applique que les migrations manquantes
+      npm run build
+      sudo systemctl restart "$SERVICE_NAME"
+      sleep 3
+      systemctl is-active --quiet "$SERVICE_NAME"
+      REMOTE
+
+# ── 3. Seed : manuel, à jouer une seule fois au premier déploiement ─────────
+# Volontairement pas automatique : syncRolePermissions() dans prisma/seed.ts
+# recrée les RolePermission à chaque exécution, ce qui écraserait tout réglage
+# de permissions fait depuis /admin/roles.
+seed:
+  <<: *ssh_setup
+  stage: seed
+  needs:
+    - deploy
+  when: manual
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - |
+      ssh -p "${INFOMANIAK_PORT:-22}" "$INFOMANIAK_USER@$INFOMANIAK_HOST" \
+        "TARGET_DIR='$INFOMANIAK_TARGET_DIR' bash -l -s" <<'REMOTE'
+      set -euo pipefail
+      [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" && nvm use 20 >/dev/null || true
+      cd "$TARGET_DIR"
+      npx prisma db seed
+      REMOTE

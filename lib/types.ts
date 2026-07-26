@@ -2,6 +2,11 @@
 
 export type TypeInteraction = 'maraude' | 'centre'
 
+export interface ReferentielItem {
+  id: string
+  label: string
+}
+
 export interface Personne {
   id: string
   alias: string
@@ -16,17 +21,11 @@ export interface Personne {
   lastSeen: string
 }
 
-export interface Prestation {
-  id: string
-  label: string
-  icon: string
-}
-
 export interface PersonneRencontree {
   tempId: string
   alias: string
   sexe: string
-  age: string
+  trancheAge: ReferentielItem | null
   origine: string
   isNew: boolean
   existingId?: string
@@ -42,7 +41,7 @@ export interface Encounter {
   presta: string[]
   notes?: string
   time: string
-  zone?: string
+  zone?: { id: string; label: string } | null
 }
 
 export interface HistoriqueEntry {
@@ -92,48 +91,89 @@ export interface StatsJour {
 // ─── Types DB (dérivés de Prisma) ──────────────────────────────────────────
 
 export type {
+  // Entités principales
   Person,
   Maraude,
   CenterVisit,
-  MaraudePresence,
+  Rencontre,
+  RencontrePersonne,
   SocialAction,
   SuiviMaraude,
   SuiviMaraudePersonne,
-  SuiviMaraudeSituationInitiale,
-  SuiviMaraudeSituationFinale,
-  ActionType,
-  Sexe,
+  SuiviPersonneSituation,
+  SuiviJournalEntry,
+  SuiviRencontreEvent,
+  SuiviPersonneAccompagnement,
+  // Référentiels nouveaux
+  Utilisateur,
+  Logement,
+  RessourceFinanciere,
   TrancheAge,
-  Origine,
-  MesureType,
   SituationFamiliale,
-  HabitatInitial,
-  ZoneStationnement,
-  RessourceType,
-  AccesDroits,
-  AccesSoins,
-  PreventionSante,
-  AsllProjet,
-  AsllAcces,
-  AsllMaintien,
-  MediationTiers,
-  MediationFinalite,
-  MesureBudget,
-  InsertionOrientation,
-  InsertionAide,
-  LogementFinal,
+  TypeMaraude,
+  Zone,
+  MesureTheme,
+  MesureCategorie,
+  Mesure,
+  MesureStatut,
+  PrestationCategorie,
+  Prestation,
+  AuditLog,
+  // Enums existants
+  Sexe,
+  Origine,
+  SituationMoment,
+  JournalKind,
+  // Enum nouveau
+  AuditAction,
+  PrestationContexte,
 } from '@prisma/client'
 
-import type { Person, Maraude, CenterVisit, MaraudePresence, SuiviMaraude, SuiviMaraudePersonne, SuiviMaraudeSituationInitiale, SuiviMaraudeSituationFinale } from '@prisma/client'
+import type {
+  Person,
+  Maraude,
+  CenterVisit,
+  Rencontre,
+  RencontrePersonne,
+  SuiviMaraude,
+  SuiviMaraudePersonne,
+  SuiviPersonneSituation,
+  Logement,
+  RessourceFinanciere,
+  Zone,
+  SituationFamiliale,
+  Mesure,
+  MesureTheme,
+  MesureCategorie,
+} from '@prisma/client'
 
-export type MaraudeWithPresences = Maraude & {
-  presences: (MaraudePresence & { person: Person })[]
+export type RencontreWithPersonnes = Rencontre & {
+  personnes: (RencontrePersonne & { person: Person })[]
+}
+
+export type MaraudeWithRencontres = Maraude & {
+  rencontres: RencontreWithPersonnes[]
 }
 
 export type CenterVisitWithPerson = CenterVisit & { person: Person }
 
+export type SuiviPersonneSituationComplet = SuiviPersonneSituation & {
+  logements: Logement[]
+  ressources: RessourceFinanciere[]
+  zones_stationnement: Zone[]
+  situation_familiale: SituationFamiliale | null
+  mesures: Mesure[]
+}
+
+export type SuiviMaraudePersonneComplet = SuiviMaraudePersonne & {
+  person: Person
+  situations: SuiviPersonneSituationComplet[]
+}
+
 export type SuiviMaraudeComplet = SuiviMaraude & {
-  personnes: (SuiviMaraudePersonne & { person: Person })[]
-  situation_initiale: SuiviMaraudeSituationInitiale | null
-  situation_finale: SuiviMaraudeSituationFinale | null
+  personnes: SuiviMaraudePersonneComplet[]
+}
+
+export type MesureWithCategorie = Mesure & {
+  categorie: MesureCategorie & { theme: MesureTheme }
 }

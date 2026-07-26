@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors'
-import type { ActionType, CreateSocialActionInput, UpdateSocialActionInput } from '@/lib/schemas/social-action.schema'
+import type { CreateSocialActionInput, UpdateSocialActionInput } from '@/lib/schemas/social-action.schema'
 
 export async function createSocialAction(data: CreateSocialActionInput) {
   const person = await prisma.person.findUnique({ where: { id: data.person_id } })
@@ -20,7 +20,7 @@ export async function getSocialActionById(id: string) {
     where: { id },
     include: {
       person: true,
-      maraude_presence: { select: { id: true, maraude_id: true } },
+      rencontre: { select: { id: true, maraude_id: true } },
       center_visit: { select: { id: true, visit_date: true } },
     },
   })
@@ -45,11 +45,10 @@ export async function deleteSocialAction(id: string) {
   await prisma.socialAction.delete({ where: { id } })
 }
 
-export async function listSocialActions(filters: { person_id?: string; action_type?: ActionType }) {
+export async function listSocialActions(filters: { person_id?: string }) {
   return prisma.socialAction.findMany({
     where: {
       ...(filters.person_id && { person_id: filters.person_id }),
-      ...(filters.action_type && { action_type: filters.action_type }),
     },
     include: { person: { select: { id: true, first_name: true, last_name: true, alias: true } } },
     orderBy: { action_date: 'desc' },

@@ -1,8 +1,10 @@
 'use client'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, MapPin, Building2, Users, BarChart3, Cloud, FolderHeart, Settings, LogOut } from 'lucide-react'
+import { userInitials } from '@/lib/person'
+import { logout } from '@/lib/api/auth'
 
 const NAV = [
   { href: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -45,10 +47,21 @@ function ThemeToggle() {
   )
 }
 
-export function TopBar() {
+type TopBarUser = { nom: string; prenom: string; email: string; isAdmin?: boolean }
+
+export function TopBar({ user }: { user: TopBarUser }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const initials = userInitials(user)
+  const displayName = `${user.prenom} ${user.nom[0] ?? ''}.`
+
+  async function handleLogout() {
+    await logout().catch(() => {})
+    router.push('/login')
+    router.refresh()
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -103,19 +116,21 @@ export function TopBar() {
 
       <ThemeToggle />
 
-      {/* Admin — masqué sur très petit écran */}
-      <Link
-        href="/admin"
-        className={[
-          'hidden sm:flex w-8 h-8 rounded-lg items-center justify-center transition-colors no-underline shrink-0 cursor-pointer',
-          pathname.startsWith('/admin')
-            ? 'bg-(--color-primary-soft) text-(--color-primary)'
-            : 'text-(--color-text-muted) hover:bg-(--color-surface-alt)',
-        ].join(' ')}
-        title="Administration"
-      >
-        <Settings size={16} />
-      </Link>
+      {/* Admin — masqué sur très petit écran, réservé aux administrateurs */}
+      {user.isAdmin && (
+        <Link
+          href="/admin"
+          className={[
+            'hidden sm:flex w-8 h-8 rounded-lg items-center justify-center transition-colors no-underline shrink-0 cursor-pointer',
+            pathname.startsWith('/admin')
+              ? 'bg-(--color-primary-soft) text-(--color-primary)'
+              : 'text-(--color-text-muted) hover:bg-(--color-surface-alt)',
+          ].join(' ')}
+          title="Administration"
+        >
+          <Settings size={16} />
+        </Link>
+      )}
 
       {/* Agent — menu utilisateur */}
       <div className="relative shrink-0" ref={menuRef}>
@@ -126,31 +141,34 @@ export function TopBar() {
           aria-expanded={menuOpen}
         >
           <div className="w-8 h-8 rounded-full bg-(--color-primary) text-white flex items-center justify-center text-xs font-bold shrink-0">
-            LM
+            {initials}
           </div>
-          <span className="text-[13px] font-semibold text-(--color-text) hidden md:inline">Léna M.</span>
+          <span className="text-[13px] font-semibold text-(--color-text) hidden md:inline">{displayName}</span>
         </button>
 
         {menuOpen && (
           <div className="absolute top-full right-0 mt-2 w-52 bg-(--color-surface) border border-(--color-border) rounded-2xl shadow-lg overflow-hidden z-50">
             <div className="px-4 py-3 border-b border-(--color-border)">
-              <p className="text-[14px] font-semibold text-(--color-text)">Léna M.</p>
-              <p className="text-[12px] text-(--color-text-muted)">admin@vigies.fr</p>
+              <p className="text-[14px] font-semibold text-(--color-text)">{user.prenom} {user.nom}</p>
+              <p className="text-[12px] text-(--color-text-muted)">{user.email}</p>
             </div>
 
-            <Link
-              href="/admin"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-3 text-[13px] font-medium text-(--color-text) hover:bg-(--color-surface-alt) transition-colors no-underline"
-            >
-              <Settings size={15} className="text-(--color-text-muted) shrink-0" />
-              Panel admin
-            </Link>
-
-            <div className="mx-4 h-px bg-(--color-border)" />
+            {user.isAdmin && (
+              <>
+                <Link
+                  href="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-4 py-3 text-[13px] font-medium text-(--color-text) hover:bg-(--color-surface-alt) transition-colors no-underline"
+                >
+                  <Settings size={15} className="text-(--color-text-muted) shrink-0" />
+                  Panel admin
+                </Link>
+                <div className="mx-4 h-px bg-(--color-border)" />
+              </>
+            )}
 
             <button
-              onClick={() => setMenuOpen(false)}
+              onClick={handleLogout}
               className="w-full flex items-center gap-2.5 px-4 py-3 text-[13px] font-medium transition-colors cursor-pointer text-left"
               style={{ color: 'var(--color-danger)' }}
               onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-danger-soft)')}

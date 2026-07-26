@@ -5,12 +5,11 @@ import { handleError } from '@/lib/api-utils'
 
 export async function GET(req: NextRequest) {
   try {
-    const { person_id, action_type } = ListSocialActionsQuerySchema.parse(
+    const { person_id } = ListSocialActionsQuerySchema.parse(
       Object.fromEntries(req.nextUrl.searchParams),
     )
     const actions = await SocialActionService.listSocialActions({
       person_id,
-      action_type,
     })
     return NextResponse.json(actions)
   } catch (err) {

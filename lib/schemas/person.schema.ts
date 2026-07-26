@@ -1,8 +1,5 @@
 import { z } from 'zod'
-
-export const GenderEnum = z.enum(['MALE', 'FEMALE', 'OTHER', 'UNKNOWN'])
-export const AgeRangeEnum = z.enum(['UNDER_18', 'AGE_18_25', 'AGE_26_40', 'AGE_41_60', 'OVER_60', 'UNKNOWN'])
-export const NationalityCategoryEnum = z.enum(['FRENCH', 'EU', 'NON_EU', 'UNKNOWN'])
+import { Origine } from '@prisma/client'
 
 export const CreatePersonSchema = z
   .object({
@@ -10,9 +7,9 @@ export const CreatePersonSchema = z
     last_name: z.string().min(1).optional(),
     alias: z.string().min(1).optional(),
     description: z.string().optional(),
-    gender: GenderEnum.optional().default('UNKNOWN'),
-    age_range: AgeRangeEnum.optional().default('UNKNOWN'),
-    nationality_category: NationalityCategoryEnum.optional().default('UNKNOWN'),
+    sexe: z.enum(['H', 'F']).optional(),
+    tranche_age_id: z.string().uuid().optional(),
+    origine: z.nativeEnum(Origine).optional(),
   })
   .refine(
     (data) => data.first_name || data.last_name || data.alias || data.description,
@@ -24,9 +21,11 @@ export const UpdatePersonSchema = z.object({
   last_name: z.string().min(1).optional(),
   alias: z.string().min(1).optional(),
   description: z.string().optional(),
-  gender: GenderEnum.optional(),
-  age_range: AgeRangeEnum.optional(),
-  nationality_category: NationalityCategoryEnum.optional(),
+  sexe: z.enum(['H', 'F']).optional(),
+  tranche_age_id: z.string().uuid().optional().nullable(),
+  origine: z.nativeEnum(Origine).optional().nullable(),
+  phone: z.string().optional(),
+  email: z.string().email().optional(),
 })
 
 export const SearchPersonSchema = z.object({

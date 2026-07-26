@@ -1,0 +1,182 @@
+import Link from 'next/link'
+import { Play, Building2, Users, MapPin, ArrowRight, Plus } from 'lucide-react'
+import { Card } from '@/components/ui/Card'
+import { StatCard } from '@/components/ui/StatCard'
+import { Badge } from '@/components/ui/badge'
+import { DerniereMaraudeCard } from '@/components/shared/DerniereMaraudeCard'
+import { personLabel, userInitials } from '@/lib/person'
+import { getWeekStart, formatDate, formatTime } from '@/lib/format'
+import { listCenterVisits } from '@/lib/services/center-visit.service'
+import { listMaraudes } from '@/lib/services/maraude.service'
+
+export default async function HomePage() {
+  const weekStart = getWeekStart()
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const tomorrow = new Date(today)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+
+  const [centerVisits, maraudes] = await Promise.all([
+    listCenterVisits({ from: weekStart }),
+    listMaraudes({ take: 20 }),
+  ])
+
+  const todayVisits = centerVisits.filter(v => v.visit_date >= today && v.visit_date < tomorrow)
+  const weekMaraudes = maraudes.filter(m => new Date(m.date) >= weekStart)
+  const weekRencontres = weekMaraudes.reduce((sum, m) => sum + m._count.rencontres, 0)
+  const lastMaraude = maraudes[0] ?? null
+
+  const venuesAujourdhui = todayVisits.length
+  const personnesUniques = new Set(todayVisits.flatMap(v => v.persons.map(p => p.person_id))).size
+  const premiersAccueils = todayVisits.filter(v => v.prestations.some(p => p.label === 'Premier accueil')).length
+
+  const recentVisits = todayVisits.slice(0, 5)
+
+  return (
+    <div className="space-y-8">
+
+      {/* Greeting */}
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold text-(--color-text) tracking-tight">Tableau de bord</h1>
+        <p className="text-sm text-(--color-text-muted) mt-1">
+          {formatDate(new Date(), 'weekday')}
+        </p>
+      </div>
+
+      {/* Primary CTAs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Link href="/maraude/nouvelle" className="no-underline">
+          <button className="w-full h-16 bg-(--color-primary) text-(--color-on-primary) rounded-2xl font-bold text-lg flex items-center justify-center gap-3 shadow-[0_6px_20px_color-mix(in_srgb,var(--color-primary)_40%,transparent)] hover:bg-(--color-primary-hover) transition-colors active:scale-[.98] cursor-pointer">
+            <Play size={22} fill="currentColor" />
+            DÉMARRER MARAUDE
+          </button>
+        </Link>
+        <Link href="/accueil/ajout" className="no-underline">
+          <button className="w-full h-16 bg-(--color-surface) border border-(--color-border) text-(--color-text) rounded-2xl font-bold text-lg flex items-center justify-center gap-3 hover:bg-(--color-surface-alt) transition-colors active:scale-[.98] cursor-pointer">
+            <Building2 size={22} className="text-(--color-primary)" />
+            ENREGISTRER UNE VENUE
+          </button>
+        </Link>
+      </div>
+
+      {/* Stats hebdo */}
+      <section>
+        <h2 className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-[0.8px] mb-3 px-1">
+          Cette semaine
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <StatCard
+            label="Maraudes"
+            value={weekMaraudes.length}
+            sub="sorties terrain"
+            icon={<MapPin size={12} />}
+          />
+          <StatCard
+            label="Rencontres"
+            value={weekRencontres}
+            sub="personnes rencontrées"
+            icon={<Users size={12} />}
+          />
+          <StatCard
+            label="Venues centre"
+            value={centerVisits.length}
+            sub="passages enregistrés"
+            icon={<Building2 size={12} />}
+          />
+        </div>
+      </section>
+
+      {/* Accueil du jour — résumé */}
+      <section>
+        <div className="flex items-center justify-between mb-3 px-1">
+          <h2 className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-[0.8px]">
+            Accueil au centre — aujourd&apos;hui
+          </h2>
+          <Link href="/accueil" className="text-[13px] font-semibold text-(--color-primary) flex items-center gap-1 no-underline hover:underline">
+            Voir tout <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
+          <Card padding="md">
+            <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">Venues</p>
+            <p className="text-[26px] font-bold text-(--color-text) tabular-nums tracking-tight">{venuesAujourdhui}</p>
+          </Card>
+          <Card padding="md">
+            <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">Personnes</p>
+            <p className="text-[26px] font-bold text-(--color-text) tabular-nums tracking-tight">{personnesUniques}</p>
+          </Card>
+          <Card padding="md">
+            <p className="text-[11px] text-(--color-text-muted) font-semibold uppercase tracking-wide">1ers accueils</p>
+            <p className="text-[26px] font-bold text-(--color-warning) tabular-nums tracking-tight">{premiersAccueils}</p>
+          </Card>
+        </div>
+
+        <Card padding="none">
+          {recentVisits.length === 0 ? (
+            <p className="text-center text-[13px] text-(--color-text-muted) py-8">Aucune venue enregistrée aujourd&apos;hui</p>
+          ) : (
+            recentVisits.map((v, i) => (
+              <div
+                key={v.id}
+                className={`flex items-start gap-4 px-4 py-3.5 ${i < recentVisits.length - 1 ? 'border-b border-(--color-border)' : ''}`}
+              >
+                <span className="text-[13px] font-mono font-semibold text-(--color-text) tabular-nums w-12 shrink-0 mt-0.5">
+                  {formatTime(v.visit_date)}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {v.persons.length === 1 ? (
+                      <Link href={`/personnes/${v.persons[0].person_id}`} className="text-[14px] font-semibold text-(--color-text) hover:text-(--color-primary) no-underline transition-colors">
+                        {personLabel(v.persons[0].person)}
+                      </Link>
+                    ) : (
+                      <span className="text-[14px] font-semibold text-(--color-text)">
+                        {v.persons.map(p => personLabel(p.person)).join(' + ')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-1.5 flex-wrap mt-1">
+                    {v.prestations.map(p => <Badge key={p.label}>{p.label}</Badge>)}
+                  </div>
+                </div>
+                <span
+                  className="text-[11px] w-6 h-6 rounded-full flex items-center justify-center font-bold shrink-0"
+                  style={{
+                    background: 'var(--color-primary-soft)',
+                    color: 'var(--color-primary)',
+                  }}
+                >
+                  {v.utilisateur ? userInitials(v.utilisateur) : '—'}
+                </span>
+              </div>
+            ))
+          )}
+          <Link
+            href="/accueil/ajout"
+            className="flex items-center justify-center gap-2 py-3 text-(--color-primary) text-[13px] font-semibold no-underline hover:bg-(--color-primary-soft) rounded-b-2xl transition-colors border-t border-(--color-border)"
+          >
+            <Plus size={15} />
+            Ajouter une venue
+          </Link>
+        </Card>
+      </section>
+
+      {/* Dernière maraude */}
+      <section>
+        <div className="flex items-center justify-between mb-3 px-1">
+          <h2 className="text-[11px] font-bold text-(--color-text-faint) uppercase tracking-[0.8px]">
+            Dernière maraude
+          </h2>
+          {lastMaraude && (
+            <Link href={`/maraudes/${lastMaraude.id}`} className="text-[13px] font-semibold text-(--color-primary) flex items-center gap-1 no-underline hover:underline">
+              Voir <ArrowRight size={14} />
+            </Link>
+          )}
+        </div>
+        <DerniereMaraudeCard maraude={lastMaraude} />
+      </section>
+
+    </div>
+  )
+}
