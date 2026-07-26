@@ -62,6 +62,55 @@ npm run build
 
 `migrate deploy` ne crée jamais de migration et ne réinitialise jamais la base : il applique les fichiers manquants, dans l'ordre. Ne **jamais** utiliser `migrate dev` ni `db push` en production.
 
+## Déploiement continu (GitLab CI)
+
+Cette séquence manuelle est automatisée par un pipeline GitLab. Deux fichiers, une cible chacun :
+
+| Fichier | Cible | Transport |
+|---|---|---|
+| `.gitlab.local.test.yaml` | Serveur local | GitLab Runner installé sur la machine, exécuteur `shell` |
+| `.gitlab.test.yaml` | Infomaniak | SSH + rsync depuis un runner GitLab |
+
+GitLab ne lit qu'**un seul** fichier à la fois : celui désigné dans Settings → CI/CD → *CI/CD configuration file*. On y pointe le fichier local aujourd'hui, on bascule sur l'autre le jour de la migration.
+
+Les deux exécutent la même séquence sur le serveur — `npm ci`, `prisma generate`, `migrate deploy`, `npm run build`, `systemctl restart` — déclenchée sur `main` uniquement.
+
+### Le build se fait sur le serveur, jamais en CI
+
+Transférer le `node_modules` construit en CI ne fonctionne pas : il contient des binaires natifs liés à la libc (`@next/swc-linux-x64-*`, `@tailwindcss/oxide-*`, `lightningcss-*`, `@esbuild/linux-x64`). Une image `node:20-alpine` (musl) produit des `.node` illisibles par un serveur Debian/Ubuntu (glibc) — symptôme : `invalid ELF header`. Le client Prisma, lui, est portable (compilé en WASM, `query_compiler_fast_bg.wasm`) et n'est pas en cause.
+
+Accessoirement, ce `node_modules` pèse ~880 Mo, très au-delà de la limite d'artefact GitLab par défaut.
+
+Le pipeline Infomaniak conserve malgré tout un job `verify` qui rejoue `npm ci` + `prisma generate` + `npm run build` dans le conteneur CI : il ne produit aucun artefact, il sert uniquement à **empêcher le déploiement d'un commit qui ne compile pas**.
+
+### Le seed est un job manuel
+
+`prisma db seed` est déclaré `when: manual` dans les deux pipelines. Le seed est pourtant idempotent — la raison est ailleurs : `syncRolePermissions()` recrée les `RolePermission` à chaque exécution, donc un seed automatique écraserait à chaque déploiement les réglages de permissions faits depuis `/admin/roles`.
+
+À jouer une fois au premier déploiement, puis uniquement après l'ajout de nouveaux référentiels.
+
+### Prérequis — serveur local
+
+1. **GitLab Runner** en exécuteur `shell`, tag `vigies-local`, tournant sous l'utilisateur `vigies` (`gitlab-runner install --user vigies`) — sinon il faut gérer les droits d'écriture sur `/home/vigies/vigies`.
+2. **Redémarrage du service sans mot de passe** — c'est ce qui bloque au premier essai. Vérifier le chemin réel (`command -v systemctl`) puis, via `visudo -f /etc/sudoers.d/vigies-deploy` :
+   ```
+   vigies ALL=(root) NOPASSWD: /usr/bin/systemctl restart vigies
+   ```
+   Seul `restart` a besoin de sudo ; `systemctl is-active` est une lecture accessible à tout utilisateur. Variante : passer le service en unité **utilisateur** (`systemctl --user` + `loginctl enable-linger vigies`) et retirer les `sudo` du pipeline.
+3. `.env` présent dans `/home/vigies/vigies` — il est exclu du rsync, donc jamais écrasé.
+4. Node 20+ accessible à l'utilisateur du runner.
+
+### Prérequis — Infomaniak
+
+Variables CI/CD (Settings → CI/CD → Variables), toutes en *protected* : `SSH_PRIVATE_KEY` (masquée), `INFOMANIAK_HOST`, `INFOMANIAK_USER`, `INFOMANIAK_PORT`, `INFOMANIAK_TARGET_DIR`, `SERVICE_NAME`, `APP_URL`. La clé publique correspondante doit être dans le `~/.ssh/authorized_keys` de l'utilisateur de déploiement, et la même règle sudoers que ci-dessus s'applique.
+
+### Détails d'implémentation qui comptent
+
+- **`rsync --delete` avec quatre exclusions** : `.env` (configuration du serveur), `node_modules` et `.next` (générés sur place, absents du dépôt), `.git`. Sans ces exclusions, `--delete` détruirait l'installation.
+- **`bash -l -s`** côté serveur : un `ssh host "npx prisma …"` n'ouvre pas de shell de login, donc nvm n'est pas chargé et `node` est introuvable. Le script distant est passé sur stdin, les chemins par variables d'environnement.
+- **`resource_group`** sur le job de déploiement : deux pipelines simultanés ne peuvent pas rsyncer et builder en même temps.
+- **Fenêtre de build** : `npm run build` écrit dans `.next` pendant que l'ancien process sert encore les requêtes. Acceptable à faible trafic ; le redémarrage suit immédiatement.
+
 ## Ce que fait le seed
 
 `prisma/seed.ts` ne crée **aucune donnée métier** (aucune personne, maraude ou venue de démo) : la base arrive vide côté production, remplie côté paramétrage.
