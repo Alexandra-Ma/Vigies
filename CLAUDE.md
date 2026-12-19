@@ -71,7 +71,7 @@ vigie/
 
 - **Next.js 16** App Router, React 19
 - **Prisma 7** ORM → PostgreSQL (driver-based client via `PrismaPg`)
-- **Zod 3** validation des entrées API
+- **Zod 4** validation des entrées API
 - **Tailwind CSS 4**, Radix UI, Lucide icons
 
 ## Thèmes

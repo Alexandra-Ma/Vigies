@@ -9,7 +9,7 @@ export const PrestationContextEnum = z.enum(['maraude', 'centre'])
 export const CreatePrestationSchema = z.object({
   label: z.string().min(1, 'Le nom est requis'),
   icon: PrestationIconEnum,
-  categorie_id: z.string().uuid('categorie_id doit être un UUID valide'),
+  categorie_id: z.uuid('categorie_id doit être un UUID valide'),
   contexts: z.array(PrestationContextEnum).min(1, 'Au moins un contexte requis'),
   active: z.boolean().optional(),
 })
@@ -18,7 +18,7 @@ export const UpdatePrestationSchema = CreatePrestationSchema.partial()
 
 export const ListPrestationsQuerySchema = z.object({
   context: PrestationContextEnum.optional(),
-  categorie_id: z.string().uuid().optional(),
+  categorie_id: z.uuid().optional(),
 })
 
 export const CreatePrestationCategorieSchema = z.object({

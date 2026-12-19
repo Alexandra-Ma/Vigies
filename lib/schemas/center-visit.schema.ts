@@ -3,20 +3,20 @@ import { CreatePersonSchema } from './person.schema'
 
 export const CreateCenterVisitSchema = z
   .object({
-    person_ids:      z.array(z.string().uuid()).optional().default([]),
+    person_ids:      z.array(z.uuid()).optional().default([]),
     new_persons:     z.array(CreatePersonSchema).optional().default([]),
-    visit_date:      z.string().datetime({ offset: true }).optional(),
-    prestation_ids:  z.array(z.string().uuid()).default([]),
+    visit_date:      z.iso.datetime({ offset: true }).optional(),
+    prestation_ids:  z.array(z.uuid()).default([]),
     notes:           z.string().optional(),
   })
   .refine(
     data => (data.person_ids?.length ?? 0) + (data.new_persons?.length ?? 0) >= 1,
-    { message: 'Au moins une personne est requise' },
+    { error: 'Au moins une personne est requise' },
   )
 
 export const UpdateCenterVisitSchema = z.object({
-  visit_date:     z.string().datetime({ offset: true }).optional(),
-  prestation_ids: z.array(z.string().uuid()).optional(),
+  visit_date:     z.iso.datetime({ offset: true }).optional(),
+  prestation_ids: z.array(z.uuid()).optional(),
   notes:          z.string().optional(),
 })
 

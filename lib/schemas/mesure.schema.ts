@@ -11,7 +11,7 @@ export const UpdateMesureThemeSchema = CreateMesureThemeSchema.partial().extend(
 
 export const CreateMesureCategorieSchema = z.object({
   label: z.string().min(1, 'Le nom est requis'),
-  theme_id: z.string().uuid('theme_id doit être un UUID valide'),
+  theme_id: z.uuid('theme_id doit être un UUID valide'),
   situation_finale: z.boolean().optional(),
 })
 
@@ -21,7 +21,7 @@ export const UpdateMesureCategorieSchema = CreateMesureCategorieSchema.partial()
 
 export const CreateMesureSchema = z.object({
   label: z.string().min(1, 'Le nom est requis'),
-  categorie_id: z.string().uuid('categorie_id doit être un UUID valide'),
+  categorie_id: z.uuid('categorie_id doit être un UUID valide'),
 })
 
 export const UpdateMesureSchema = CreateMesureSchema.partial().extend({
@@ -29,11 +29,11 @@ export const UpdateMesureSchema = CreateMesureSchema.partial().extend({
 })
 
 export const ListMesureCategoriesQuerySchema = z.object({
-  theme_id: z.string().uuid().optional(),
+  theme_id: z.uuid().optional(),
 })
 
 export const ListMesuresQuerySchema = z.object({
-  categorie_id: z.string().uuid().optional(),
+  categorie_id: z.uuid().optional(),
 })
 
 export type CreateMesureThemeInput = z.infer<typeof CreateMesureThemeSchema>

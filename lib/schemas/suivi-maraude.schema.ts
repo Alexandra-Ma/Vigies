@@ -6,19 +6,19 @@ import {
 } from '@prisma/client'
 
 const SuiviPersonneSchema = z.object({
-  person_id: z.string().uuid(),
-  sexe: z.nativeEnum(Sexe).optional(),
-  tranche_age_id: z.string().uuid().optional(),
-  origine: z.nativeEnum(Origine).optional(),
-  ressource_ids: z.array(z.string().uuid()).optional(),
+  person_id: z.uuid(),
+  sexe: z.enum(Sexe).optional(),
+  tranche_age_id: z.uuid().optional(),
+  origine: z.enum(Origine).optional(),
+  ressource_ids: z.array(z.uuid()).optional(),
 })
 
 export const CreateSuiviMaraudeSchema = z.object({
-  maraude_id: z.string().uuid().optional(),
-  rencontre_id: z.string().uuid().optional(),
-  date_debut: z.string().datetime({ offset: true }),
-  type_maraude_ids: z.array(z.string().uuid()).optional(),
-  prestation_ids: z.array(z.string().uuid()).optional(),
+  maraude_id: z.uuid().optional(),
+  rencontre_id: z.uuid().optional(),
+  date_debut: z.iso.datetime({ offset: true }),
+  type_maraude_ids: z.array(z.uuid()).optional(),
+  prestation_ids: z.array(z.uuid()).optional(),
   notes: z.string().optional(),
   personnes: z.array(SuiviPersonneSchema).min(1, 'Au moins une personne est requise'),
 })
@@ -26,25 +26,25 @@ export const CreateSuiviMaraudeSchema = z.object({
 // ── Évènement de rencontre rattaché à un suivi en cours ────
 
 export const AddRencontreEventSchema = z.object({
-  maraude_id: z.string().uuid().optional(),
-  rencontre_id: z.string().uuid().optional(),
-  prestation_ids: z.array(z.string().uuid()).default([]),
+  maraude_id: z.uuid().optional(),
+  rencontre_id: z.uuid().optional(),
+  prestation_ids: z.array(z.uuid()).default([]),
   observations: z.string().optional(),
 })
 
 // Traitement d'une rencontre : ajout aux suivis existants + création pour les autres
 export const ProcessRencontreSuiviSchema = z.object({
-  maraude_id: z.string().uuid(),
-  rencontre_id: z.string().uuid(),
-  date_debut: z.string().datetime({ offset: true }),
+  maraude_id: z.uuid(),
+  rencontre_id: z.uuid(),
+  date_debut: z.iso.datetime({ offset: true }),
   observations: z.string().optional(),
-  prestation_ids: z.array(z.string().uuid()).default([]),
+  prestation_ids: z.array(z.uuid()).default([]),
   personnes: z.array(SuiviPersonneSchema).min(1, 'Au moins une personne est requise'),
 })
 
 export const UpdateSuiviMaraudeSchema = z.object({
-  date_sortie: z.string().datetime({ offset: true }).nullable().optional(),
-  type_maraude_ids: z.array(z.string().uuid()).optional(),
+  date_sortie: z.iso.datetime({ offset: true }).nullable().optional(),
+  type_maraude_ids: z.array(z.uuid()).optional(),
   notes: z.string().nullable().optional(),
 })
 
@@ -52,26 +52,26 @@ export const UpdateSuiviMaraudeSchema = z.object({
 // Même schéma aux deux moments (INITIALE/FINALE) ; le moment vient de la route.
 
 export const UpdatePersonneSituationSchema = z.object({
-  logement_ids: z.array(z.string().uuid()).optional(),
-  ressource_ids: z.array(z.string().uuid()).optional(),
-  situation_familiale_id: z.string().uuid().nullable().optional(),
-  zones_stationnement: z.array(z.string().uuid()).optional(),
-  mesure_ids: z.array(z.string().uuid()).optional(),
+  logement_ids: z.array(z.uuid()).optional(),
+  ressource_ids: z.array(z.uuid()).optional(),
+  situation_familiale_id: z.uuid().nullable().optional(),
+  zones_stationnement: z.array(z.uuid()).optional(),
+  mesure_ids: z.array(z.uuid()).optional(),
   notes: z.string().nullable().optional(),
 })
 
 // ── Personne dans un suivi ────────────────────────────────
 
 export const UpdateSuiviPersonneSchema = z.object({
-  sexe: z.nativeEnum(Sexe).nullable().optional(),
-  tranche_age_id: z.string().uuid().nullable().optional(),
-  origine: z.nativeEnum(Origine).nullable().optional(),
+  sexe: z.enum(Sexe).nullable().optional(),
+  tranche_age_id: z.uuid().nullable().optional(),
+  origine: z.enum(Origine).nullable().optional(),
 })
 
 // ── Journal de bord ───────────────────────────────────────
 
 export const CreateJournalEntrySchema = z.object({
-  kind: z.nativeEnum(JournalKind),
+  kind: z.enum(JournalKind),
   text: z.string().min(1),
   icon: z.string().optional(),
   theme_color: z.string().optional(),
@@ -81,13 +81,13 @@ export const CreateJournalEntrySchema = z.object({
 // ── Accompagnement social ─────────────────────────────────
 
 export const CreateAccompagnementSchema = z.object({
-  mesure_id: z.string().uuid(),
-  statut_id: z.string().uuid().optional(),
+  mesure_id: z.uuid(),
+  statut_id: z.uuid().optional(),
   note: z.string().nullable().optional(),
 })
 
 export const UpdateAccompagnementSchema = z.object({
-  statut_id: z.string().uuid().optional(),
+  statut_id: z.uuid().optional(),
   note: z.string().nullable().optional(),
 })
 

@@ -8,12 +8,12 @@ export const CreatePersonSchema = z
     alias: z.string().min(1).optional(),
     description: z.string().optional(),
     sexe: z.enum(['H', 'F']).optional(),
-    tranche_age_id: z.string().uuid().optional(),
-    origine: z.nativeEnum(Origine).optional(),
+    tranche_age_id: z.uuid().optional(),
+    origine: z.enum(Origine).optional(),
   })
   .refine(
     (data) => data.first_name || data.last_name || data.alias || data.description,
-    { message: 'Au moins un identifiant est requis : first_name, last_name, alias ou description' },
+    { error: 'Au moins un identifiant est requis : first_name, last_name, alias ou description' },
   )
 
 export const UpdatePersonSchema = z.object({
@@ -22,10 +22,10 @@ export const UpdatePersonSchema = z.object({
   alias: z.string().min(1).optional(),
   description: z.string().optional(),
   sexe: z.enum(['H', 'F']).optional(),
-  tranche_age_id: z.string().uuid().optional().nullable(),
-  origine: z.nativeEnum(Origine).optional().nullable(),
+  tranche_age_id: z.uuid().optional().nullable(),
+  origine: z.enum(Origine).optional().nullable(),
   phone: z.string().optional(),
-  email: z.string().email().optional(),
+  email: z.email().optional(),
 })
 
 export const SearchPersonSchema = z.object({

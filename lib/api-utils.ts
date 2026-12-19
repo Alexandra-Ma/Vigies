@@ -5,7 +5,7 @@ import { AppError } from '@/lib/errors'
 export function handleError(err: unknown): NextResponse {
   if (err instanceof ZodError) {
     return NextResponse.json(
-      { error: 'Validation échouée', details: err.errors.map((e) => ({ path: e.path.join('.'), message: e.message })) },
+      { error: 'Validation échouée', details: err.issues.map((e) => ({ path: e.path.join('.'), message: e.message })) },
       { status: 400 },
     )
   }
